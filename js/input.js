@@ -1,4 +1,4 @@
-// Input devices: tracks the active one, moves the menu focus and reads the controller.
+// keyboard, touch and controller
 let inputMode='keyboard',menuGuard=0;
 const keys={arrowright:0,d:0,arrowdown:1,s:1,arrowleft:2,a:2,arrowup:3,w:3};
 const inPlay=()=>!dialog.open&&['PLAYING','READY_COUNTDOWN'].includes(state);
@@ -7,7 +7,7 @@ function setMode(m,pointer=false){
  if(m===inputMode&&document.body.dataset.input)return;
  inputMode=m;document.body.dataset.input=m;prompts()
 }
-// Prompts for each device. hint(name) marks a place, prompts() fills them all.
+// button hints for each device
 const cap=(t,c='')=>'<kbd class="'+c+'">'+t+'</kbd>',padA=cap('A','a'),padB=cap('B','b'),padX=cap('X','x'),padY=cap('Y','y'),dpad=cap('D-PAD');
 const howRow=(k,t)=>'<span>'+k+'</span><span>'+t+'</span>';
 const hints={
@@ -38,13 +38,13 @@ function prompts(){document.querySelectorAll('[data-hint]').forEach(el=>el.inner
 let toastTimer;
 function toast(text){
  const el=$('#toast');el.textContent=text;
- // Reopening puts it above any dialog.
+ // reopen so it sits above dialogs
  if(el.showPopover){if(el.matches(':popover-open'))el.hidePopover();el.showPopover()}
  el.classList.add('on');clearTimeout(toastTimer);
  toastTimer=setTimeout(()=>{el.classList.remove('on');el.hidePopover?.()},2400)
 }
 
-// Menu focus. Dialogs are lists; full screens move to the nearest button in that direction.
+// menu focus: go to the nearest button that way
 function navItems(){
  return (dialog.open?[dialog]:[screenEl,$('header')]).flatMap(el=>[...el.querySelectorAll('button')]).filter(b=>!b.disabled&&b.tabIndex>=0&&b.getClientRects().length)
 }
@@ -53,7 +53,7 @@ function navFocus(){
  const root=dialog.open?dialog:screenEl;
  (root.querySelector('#initials,.selected,.row')||root.querySelector('.primary')||root.querySelector('button'))?.focus({preventScroll:true})
 }
-// A 40px margin keeps the first of two buttons that are about as near.
+// 40px so near ties keep the first one
 function nearest(from,items,d){
  const middle=b=>{const r=b.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]};
  const [x,y]=middle(from),[dx,dy]=dirs[d];let best,score=Infinity,far,edge=-4;
@@ -118,14 +118,14 @@ window.addEventListener('keydown',e=>{
  else if(k==='escape'){e.preventDefault();if(!e.repeat)navBack()}
  else if(k==='p'&&state==='PAUSED'&&!e.repeat)resume()
 });
-// Space is handled on keydown, so stop the browser clicking the button again on release.
+// space already worked on keydown, don't click twice
 window.addEventListener('keyup',e=>{if(e.key===' '&&document.activeElement.tagName==='BUTTON')e.preventDefault()});
 for(const type of ['pointerdown','pointermove'])window.addEventListener(type,e=>{
  if(type==='pointermove'&&Math.abs(e.movementX)+Math.abs(e.movementY)<3)return;
  setMode(e.pointerType==='mouse'?'keyboard':'touch',true)
 },true);
 
-// Controller, standard mapping. Only the D-pad, A B X Y and Start are read.
+// controller: d-pad, A B X Y and start. sticks and bumpers are ignored
 const padButtons=[0,1,2,3,9,12,13,14,15],padSteer={12:3,13:1,14:2,15:0},padHeld={};
 let padSync=false,padRepeat=0,padOwner=0,padNext=0;
 function padPoll(ms){
@@ -136,7 +136,7 @@ function padPoll(ms){
   if(!g||!g.connected){if(known){delete padHeld[i];padGone()}continue}
   let now=0;for(const b of padButtons)if(g.buttons[b]?.pressed)now|=1<<b;
   const hit=now&~(padHeld[i]||0);padHeld[i]=now;
-  // The press that wakes a controller, or is held while focus returns, is not an action.
+  // first press only wakes the controller
   if(!known||padSync){if(!known)padFound();if(now)padWake();padRepeat=0;continue}
   if(hit){
    setMode('gamepad');padWake();padRepeat=0;
@@ -169,7 +169,7 @@ function padPress(b){
 let soundAsked=false;
 function padWake(){
  unlock();
- // Some browsers need one key or click before they allow sound.
+ // some browsers want a key or click before sound
  if(!soundAsked){soundAsked=true;setTimeout(()=>{if(ac?.state==='suspended'&&(music||sfx))toast('PRESS ANY KEY FOR SOUND')},2600)}
 }
 function padFound(){setMode('gamepad');if(!inPlay()&&!navItems().includes(document.activeElement))navFocus();toast('CONTROLLER CONNECTED')}
@@ -177,6 +177,6 @@ function padGone(){
  padRepeat=0;if(!Object.keys(padHeld).length&&inputMode==='gamepad')setMode('keyboard');
  pause();toast('CONTROLLER DISCONNECTED')
 }
-// Forget held buttons and swipes when the window loses focus.
+// no stuck buttons after alt-tab
 function letGo(){padSync=true;padRepeat=0;touch=null}
 window.addEventListener('blur',letGo);window.addEventListener('focus',letGo);

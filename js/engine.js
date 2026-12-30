@@ -10,7 +10,7 @@ function launch(r){
  r.used.add(n);r.flights.push({n,age:0});fx('lob');burst(r,24,16,'#44ffec',8);
  if(r.used.size===1)placeShield(r,costs,field(n),clear)
 }
-// One shield per round. It appears with the first crystal and never moves or returns.
+// one shield per round, comes with the first crystal
 function placeShield(r,costs,gem,clear){
  const pool=clear.filter(n=>gem[n]>=4),fair=pool.filter(n=>costs[n]<=16);
  r.shield=sample(fair.length?fair:pool);burst(r,...point(r.shield),'#8fd8ff',8)
@@ -42,7 +42,7 @@ function collision(r){
  const p=r.p;
  if(p.safe){
   p.safe=Math.max(0,p.safe-r.dt);
-  // Still touching a guardian: allow up to one more second to get clear.
+  // still touching? give one more second
   if(!p.safe&&dist<.68&&p.late>0){p.late-=r.dt;p.safe=1e-6}
  }
  if(p.type===3&&p.active||p.safe)return;
@@ -89,7 +89,7 @@ let previous;
 function frame(ms){
  let delta=previous===undefined?0:(ms-previous)/1000;previous=ms;
  if(delta>2){pause();delta=0}
- delta=Math.min(delta,.25); // after a stutter, do not play on unseen
+ delta=Math.min(delta,.25); // don't play on after a lag spike
  while(delta>0){let step=Math.min(delta,1/90);tick(step);delta-=step}
  render(ms/1000);musicTick();requestAnimationFrame(frame);
 }

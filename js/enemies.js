@@ -1,7 +1,7 @@
 const enemySpeedScale=.82; // Keep the original difficulty curve at 82% speed.
-// Each round won is a little harder, up to round 8. Round 3 is the original difficulty.
+// a bit harder every round, stops at 8. round 3 = old difficulty
 const levelSteps=n=>Math.min(n,8)-3,phaseLength=n=>15-levelSteps(n);
-const panicAt=n=>3*phaseLength(n); // when the last phase starts, in seconds
+const panicAt=n=>3*phaseLength(n); // panic mode start (seconds)
 function difficulty(t,n=round?.level??level){
  return {level:Math.min(3,Math.floor(t/phaseLength(n))),speed:(3.15+levelSteps(n)*.24+t*.027)*enemySpeedScale,range:5+t*.115+levelSteps(n)*.5}
 }
@@ -42,7 +42,7 @@ function aim(e,p,diff,foes){
    target=options[heading];
   }
  }
- // Already on the target tile: close in on the runner instead of wandering off.
+ // reached the target tile, go for the runner
  if(e.n===target)target=e.n===p.next?p.n:p.next??p.n;
  const costs=field(target);
  let best=Infinity,dir;

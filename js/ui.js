@@ -57,7 +57,7 @@ function result(){
  const win=state==='WON',late=!win&&round.time>=60;
  page('<h1 style="color:'+(win?'var(--ice)':'var(--pink)')+'">'+(win?'ROUND '+round.level+' CLEARED':late?'OUT OF TIME!':'THE PANIC GOT YOU!')+'</h1><b>'+pad(round.score)+'</b><p>'+(win?'':'ROUND '+round.level+'　')+'CRYSTALS　'+round.taken+' / 9</p>'+primary(win?'NEXT ROUND':'PLAY AGAIN','begin')+link('Main menu','menu'),false,'result');
  screenEl.firstChild.className='result';
- // Ignore presses left over from play, so nobody skips this screen by accident.
+ // short wait so nobody skips this by mistake
  menuGuard=performance.now()+700;
  if(round.score>(scores[4]?.score??0))askInitials()
 }
@@ -88,13 +88,13 @@ function hud(r){
  const type=r.p.type,key=inputMode==='gamepad'?'Ⓐ':inputMode==='touch'?'TAP':'[SPACE]';
  label('#ability',type<2?'ALWAYS FAST':(type===2?'BOOST ':'PHASE ')+(r.p.active?'ACTIVE':r.p.cool?Math.ceil(r.p.cool)+'s':key));
  $('#ability').disabled=type<2;
- // The shield lies on the map, is held, or is spent. Before it appears the icon is hidden.
+ // shield icon: on map, held or used
  const here=r.shield!=null,held=!!r.p.shield;if(here||held)r.shieldSeen=true;
  const look=held?'held':here?'map':r.shieldSeen?'used':'',el=$('#shield');
  if(el.dataset.is!==look){el.dataset.is=look;el.setAttribute('aria-label',{held:'Shield ready',map:'Shield on the map',used:'Shield used'}[look]||'')}
 }
 const actions={select,menu,pick,start,begin,features,help:()=>help(),pause,resume,close:closeBox,sound:audioSettings,best:board,submit,
- // A click on a choice picks it; anywhere else on the row takes the next one.
+ // click a choice, or the row for the next one
  set(_,row,hit){const c=hit.closest('[data-v]'),k=row.dataset.k;if(c)setFeature(k,choicesOf(k)[c.dataset.v][0]);else changeFeature(k,1)},
  defaults:featureDefaults,
  letter(i){slot=i>>1;moveLetter(i&1?1:3)},
@@ -105,7 +105,7 @@ document.addEventListener('click',e=>{
  if(action!=='ability')fx('ui');if(inPlay())b.blur()
 });
 dialog.oncancel=e=>{e.preventDefault();navBack()};
-// Some browsers may close a dialog by themselves: never leave a paused game without its menu.
+// bring the pause menu back if the browser closes it
 dialog.onclose=()=>{if(state==='PAUSED'&&!dialog.open)pausedMenu()};
 let touch;
 screenEl.onpointerdown=e=>{if(!document.body.classList.contains("playing"))return;touch={x:e.clientX,y:e.clientY};screenEl.setPointerCapture(e.pointerId)};
@@ -113,7 +113,7 @@ screenEl.onpointermove=e=>{
  if(!touch||!['PLAYING','READY_COUNTDOWN'].includes(state))return;
  let x=e.clientX-touch.x,y=e.clientY-touch.y;if(Math.hypot(x,y)<18)return;
  const d=Math.abs(x)>Math.abs(y)?x>0?0:2:y>0?1:3;
- // One drag gives each direction once, so a long swipe down turns around only once.
+ // one turn per swipe direction
  if(d!==touch.d)steer(round.p,d);
  touch={x:e.clientX,y:e.clientY,d}
 };

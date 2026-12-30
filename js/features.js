@@ -1,4 +1,4 @@
-// Features menu. Each row is one setting with all of its choices in view.
+// features menu
 const onOff=[[true,'ON'],[false,'OFF']];
 const mapStyles=[['radar','RADAR'],['full','FULL'],['off','OFF']];
 const featureGroups={

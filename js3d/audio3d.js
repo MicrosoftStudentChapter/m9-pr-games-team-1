@@ -1,4 +1,4 @@
-// 3D sound. Everything is synthesised here; only 3d.html loads this file.
+// all sounds are made in code, no audio files
 let ac,out,bed,beat=0,nextBeat=0,music=read('music',true),sfx=read('sfx',true),hiss,echo,foot=0;
 function unlock(){
  if(!window.AudioContext)return;
@@ -13,7 +13,7 @@ function unlock(){
  }
  if(ac.state==='suspended')ac.resume()
 }
-// Music and the alarm play through bed, so they can be cut when a round ends or pauses.
+// music goes through bed so it can be cut on pause or round end
 function musicBed(){
  if(!bed){bed=ac.createGain();bed.connect(out);bed.echo=ac.createGain();bed.echo.connect(echo)}
  return bed
@@ -43,11 +43,11 @@ function gem(combo){
  [1,1.26,1.5,2].forEach((m,i)=>{tone(root*m,.55,.05,i*.06,'sine',root*m,echo);tone(root*m*2.76,.18,.012,i*.06,'sine',root*m*2.76,echo)});
  noise(.35,.07,'highpass',3000,0,7000,echo);tone(180,.22,.09,0,'sine',60)
 }
-// A heavy space boot: a low thud and a soft scuff.
+// footstep
 function step(){
  foot^=1;tone(foot?105:92,.11,.075,0,'sine',45);noise(.07,.028,'lowpass',520)
 }
-// Sonar pulse, placed left or right of the camera.
+// guardian warning, left or right
 function warn(danger,foe){
  let to=out;
  if(foe&&ac.createStereoPanner){
@@ -59,18 +59,18 @@ function warn(danger,foe){
  const last=tone(130+60*danger,.32,vol,0,'sine',62,to),end=last.onended;
  last.onended=()=>{end();if(to!==out)to.disconnect()}
 }
-// A warm rising chord with a shimmer: the shield is on.
+// got the shield
 function shieldUp(){
  [392,587,784,1175].forEach((f,i)=>tone(f,.5,.05,i*.05,'sine',f,echo));
  tone(196,.45,.07,0,'triangle',392);noise(.4,.03,'highpass',2500,.05,8000,echo)
 }
-// Glass bursting over a falling thump: the shield is gone.
+// shield breaks
 function shieldBreak(){
  noise(.3,.14,'highpass',5000,0,1500,echo);tone(300,.4,.13,0,'triangle',50);
  [2093,1661,1245,880].forEach((f,i)=>tone(f,.16,.035,i*.045,'square',f*.8,echo))
 }
 function fx(key,v=1,foe){
- if(!sfx||!ac||ac.state==='suspended')return; // a locked context would queue sounds up
+ if(!sfx||!ac||ac.state==='suspended')return; // else they all play at once later
  if(key==='gem')return gem(v);
  if(key==='step')return step();
  if(key==='warn')return warn(v,foe);

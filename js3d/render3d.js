@@ -1,11 +1,11 @@
-// Third-person 3D renderer. Game rules stay in js/; this file only draws them.
+// 3D drawing only, game rules are in js/
 const $=s=>document.querySelector(s),canvas=$('#scene');
-// Keep the 3D leaderboard and first-run help separate from the 2D game.
+// own keys for scores and first-time help
 {
  const read2d=read,save2d=save,own=k=>['scores','templeSeen'].includes(k)?k+'3d':k;
  read=(k,f)=>read2d(own(k),f);save=(k,v)=>save2d(own(k),v);scores=read('scores',[]);
 }
-// A plain message that covers the page when 3D cannot run.
+// shown if WebGL doesn't work
 const notice=document.createElement('div');
 notice.setAttribute('role','alert');notice.hidden=true;
 notice.style.cssText='position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;padding:8vw;text-align:center;font:bold 20px/1.6 Consolas,monospace;color:#f4f0ff;background:#070a24;white-space:pre-line';
@@ -56,13 +56,13 @@ function castAura(r,t){
  for(let i=0;i<spillData.length;i+=4)spillData[i]=spillData[i+1]=spillData[i+2]=0;
  r.foes.forEach((e,i)=>{
   flood(e,i);
-  // A torch flicker, kept small so it does not distract.
+  // torch flicker
   shared.foes.value[i].set(e.x,.92+.08*Math.sin(t*9+i*2)*Math.sin(t*5.3+i),e.y)
  });
  spill.needsUpdate=true
 }
 
-// All solid things share this shader patch: guardian light, wall shading and rolling fog.
+// shared shader patch: red light, wall shading, fog
 // kind: 'tile' for the maze, 'sky' for things outside the station, '' for the rest.
 const vertexTop=`#include <common>
 varying vec3 vW,vN;varying float vEmit;attribute float emit;`;
@@ -103,7 +103,7 @@ if(aura>0.)for(int i=0;i<3;i++){
 }
 vec3 torch=vec3(1.,.012,.02)*heat+vec3(.7,.03,.02)*core;
 #ifdef TILE
-// Dark corners where floors and walls meet.
+// dark corners
 if(vN.y>.5&&vW.y<.3)outgoingLight*=mix(.42,1.,smoothstep(.45,.95,open));
 else if(vN.y<.5)outgoingLight*=mix(.45,1.,smoothstep(0.,.75,vW.y));
 else outgoingLight*=.5; // wall tops stay calm so the corridors stand out
@@ -119,7 +119,7 @@ float puff=high>.5?sin(vW.x*1.3+clock*.5+sin(vW.z*.9-clock*.3)*1.7)*sin(vW.z*1.1
 float f=smoothstep(mist.x,mist.y,vFogDepth+puff*thick*1.5);
 f=max(f,thick*.3*(.55+.45*puff)*smoothstep(1.3,0.,vW.y)*smoothstep(1.5,5.,vFogDepth));
 gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,f);
-// Red light glows through the fog.
+// red shows through fog
 gl_FragColor.rgb+=vec3(.75,.03,.03)*min(heat,1.2)*f*.6;
 #endif`;
 function lit(options={},kind=''){
@@ -128,7 +128,7 @@ function lit(options={},kind=''){
  m.onBeforeCompile=s=>{
   Object.assign(s.uniforms,shared);
   s.vertexShader=s.vertexShader.replace('#include <common>',vertexTop).replace('#include <fog_vertex>',vertexEnd);
-  // Each tile picks one of four panels from the texture.
+  // one of 4 panels
   if(kind==='tile'&&options.map)s.vertexShader=s.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
 vec2 cell=floor(fract(sin(vec2(dot(instanceMatrix[3].xz,vec2(12.9,78.2)),dot(instanceMatrix[3].xz,vec2(39.3,11.1))))*437.5)*2.);
 vMapUv=(uv*.98+.01+cell)*.5;
@@ -140,7 +140,7 @@ vEmissiveMapUv=vMapUv;
  m.customProgramCacheKey=()=>kind+!!options.map;
  return m
 }
-// Additive light: halos, beams and rings. It fades only partly in fog.
+// glow: halos, beams, rings
 function light(Type,options){
  const m=new Type({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false,...options});
  m.onBeforeCompile=s=>{
@@ -168,7 +168,7 @@ const softBeam=drawTexture(32,64,g=>{
  }
 });
 
-// Voxel models. Parts are baked into one mesh with a colour and a glow value per corner.
+// voxel models, all parts in one mesh
 const geo=new THREE.BoxGeometry(1,1,1),ball=new THREE.SphereGeometry(.5,16,12);
 function model(pos,nor,col,emit){
  const g=new THREE.BufferGeometry(),add=(k,a,n)=>g.setAttribute(k,new THREE.Float32BufferAttribute(a,n));
@@ -218,7 +218,7 @@ function mesh(parent,geometry,material=solid,shadow=true){
  const m=new THREE.Mesh(geometry,material);m.castShadow=shadow;parent.add(m);return m
 }
 
-// Panel textures: four 32 pixel variants on one canvas, painted again for each theme.
+// 4 wall panels, 32px each
 const sheet=()=>{
  const c=document.createElement('canvas');c.width=c.height=64;const t=new THREE.CanvasTexture(c);
  t.magFilter=THREE.NearestFilter;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=renderer.capabilities.getMaxAnisotropy();return t
@@ -237,7 +237,7 @@ function panels(map,glowMap,base,flecks,draw){
  map.needsUpdate=true;if(glowMap)glowMap.needsUpdate=true
 }
 const hi='#ffffff38',lo='#00000078',seam='#000000aa';
-// A raised plate with lit and shaded edges and four rivets.
+// plate with rivets
 function plate(b,x,y,w,h,rivets=true){
  b(x,y,w,1,hi);b(x,y,1,h,hi);b(x,y+h-1,w,1,lo);b(x+w-1,y,1,h,lo);
  if(rivets)for(const i of [x+2,x+w-3])for(const j of [y+2,y+h-3]){b(i,j,1,1,'#ffffff66');b(i,j+1,1,1,lo)}
@@ -274,7 +274,7 @@ function paint(){
 }
 const fogClear=new THREE.Color(),fogDense=new THREE.Color(),mixer=new THREE.Color();
 
-// The maze meshes are made once and filled again for every round, so nothing piles up.
+// reuse the maze meshes every round (fixes the memory leak)
 const maze=new THREE.Group();scene.add(maze);
 function tiles(material,count,cast){
  const m=new THREE.InstancedMesh(geo,material,count);m.count=0;m.frustumCulled=false;m.receiveShadow=true;m.castShadow=cast;maze.add(m);return m
@@ -295,7 +295,7 @@ function buildMaze(){
   if(free){put(floorMesh,x,-.1,y,1,.2,1);continue}
   const top=!x||!y||x===W-1||y===H-1?1.4:1;
   put(wallMesh,x,top/2,y,1,top,1);put(capMesh,x,top+.05,y,1,.1,1);
-  // Light strips follow every edge that faces a corridor.
+  // light strips along corridors
   dirs.forEach(([dx,dy])=>{
    if(x+dx<0||y+dy<0||x+dx>=W||y+dy>=H||!paths.has(id(x+dx,y+dy)))return;
    put(trimMesh,x+dx*.5,top+.01,y+dy*.5,dx?.035:1,.035,dy?.035:1);
@@ -305,13 +305,13 @@ function buildMaze(){
  for(const m of [floorMesh,wallMesh,capMesh,trimMesh])m.instanceMatrix.needsUpdate=true;
  spill.needsUpdate=true
 }
-// Launch pads: the gold one fires at the start, the teal one throws crystals.
+// launch pads: gold = start, teal = crystals
 const pads=[[0,'#ffcc45'],[24,'#4dffe3']].map(([x,c])=>mesh(maze,bake([
  [geo,.8,.3,.8,x,1.6,16,'#3a3d4e'],[geo,.6,.3,.6,x,1.85,16,'#565b70'],[geo,.84,.06,.84,x,1.72,16,c,.8],[geo,.32,.32,.32,x,2.1,16,c,1.6],
  [geo,.1,.5,.1,x-.3,2.05,16-.3,'#8b90a8'],[geo,.1,.5,.1,x+.3,2.05,16-.3,'#8b90a8']
 ])));
 
-// The cat in a space suit and bubble helmet.
+// the cat in a space suit
 function runner(type){
  const g=new THREE.Group(),body=new THREE.Group();g.add(body);
  const fur=heroes[type][2],[suit,trim,shade]=suits[type],dark='#100c2a',nose='#ff8fc7',eyes=type===3?'#ffffff':dark,B=geo,e=.06;
@@ -336,7 +336,7 @@ function runner(type){
  glass.scale.set(.68,.64,.64);glass.position.y=.81;
  return {g,body,tail,legs,material,glass}
 }
-// 4: Meteor Core, 5: Alien Bug, 6: Alien Octo. Each one carries a red torch.
+// guardians: 4 meteor, 5 bug, 6 octo
 function guardian(i){
  const g=new THREE.Group(),body=new THREE.Group(),color=['#ff8a3d','#5b7bff','#e45cf0'][i],u=.078,parts=[];g.add(body);
  const box=(w,h,d,x,y,z,c,s=.35,rx=0,ry=0,rz=0)=>parts.push([geo,w,h,d,x,y,z,c,s,rx,ry,rz]);
@@ -362,7 +362,7 @@ function guardian(i){
   box(.34,.34,.05,0,.6,.35,'#ffffff',.8);box(.15,.22,.05,.02,.59,.385,'#140a30',0);box(.06,.06,.02,.05,.66,.415,'#ffffff',1.6);
   for(const x of [-.27,-.09,.09,.27])for(const z of [-.18,.14]){box(.1,.3,.1,x,.2,z,'#b93fd0',.4,0,0,x*1.2);box(.12,.08,.12,x*1.3,.05,z*1.2,color,.6)}
  }
- // Torch: a dark handle with a red flame.
+ // red torch
  box(.07,.42,.07,.52,.5,.2,'#2b2233',.1);box(.13,.07,.13,.52,.72,.2,'#6b5a70',.2);box(.15,.16,.15,.52,.83,.2,'#ff1a0a',2.4);box(.08,.14,.08,.52,.95,.2,'#ff7a4a',2.6);
  const geometry=bake(parts);for(const p of parts)if(p[0]!==geo)p[0].dispose();
  mesh(body,geometry);
@@ -371,7 +371,7 @@ function guardian(i){
  const halo=new THREE.Sprite(light(THREE.SpriteMaterial,{map:softDot,color:'#ff1408',opacity:.6}));halo.position.y=.6;halo.scale.setScalar(2.9);g.add(halo);
  return {g,body,ring,halo}
 }
-// The nine crystals: the pixel art of the 2D game, cut from voxels.
+// crystals from the pixel art
 function gemModel([,shape,l,m,d]){
  const art=shapes[shape],colors={o:['#26102a',.1],w:['#ffffff',.9],l:[l,.7],m:[m,.65],d:[d,.6]},cells=[];
  art.forEach((row,j)=>[...row].forEach((s,i)=>{
@@ -382,18 +382,18 @@ function gemModel([,shape,l,m,d]){
 }
 const gemModels=crystals.map(gemModel);
 const flatRing=new THREE.RingGeometry(.3,.38,24);
-// A floating thing with a halo, a beam above it and a ring on the floor.
+// pickup with halo, beam and ring
 function pickup(geometry,beamWidth,beamHeight){
  const g=new THREE.Group(),m=mesh(g,geometry);scene.add(g);g.visible=false;
  const glare=new THREE.Sprite(light(THREE.SpriteMaterial,{map:softDot,opacity:.55}));glare.scale.setScalar(1.7);
- // The beam shows over the walls.
+ // beam is taller than the walls
  const beam=new THREE.Sprite(light(THREE.SpriteMaterial,{map:softBeam,opacity:.6}));beam.center.set(.5,0);beam.scale.set(beamWidth,beamHeight,1);
  const base=mesh(g,flatRing,light(THREE.MeshBasicMaterial,{opacity:.8,side:THREE.DoubleSide}),false);base.rotation.x=-Math.PI/2;
  g.add(glare,beam);return {g,m,glare,beam,base,mats:[glare.material,beam.material,base.material]}
 }
 const gems=Array.from({length:4},()=>pickup(gemModels[0],.75,5));
 
-// The one shield of the round: an icy emblem inside a bubble.
+// shield pickup
 const shieldArt=['wwwwwwwww','wbbbibbbw','wbbbibbbw','wbiiiiibw','wbbbibbbw','wbbbibbbw','.wbbibbw.','..wbbbw..','...wbw...','....w....'];
 const shieldGeo=voxels(shieldArt.flatMap((row,j)=>[...row].flatMap((s,i)=>s==='.'?[]:
  (s==='b'?[0]:[-1,0,1]).map(z=>[i-4,4.5-j,z,{w:'#f2fbff',b:'#4aa8ff',i:'#ffffff'}[s],{w:.8,b:.55,i:1.1}[s]]))),.066);
@@ -432,10 +432,10 @@ function newActors(r){
  hero=heroModels[r.p.type]??=runner(r.p.type);actors.add(hero.g);hero.g.visible=true;
  hero.g.rotation.y=face(r.p.d);held=false;wardBreak=0
 }
-// Soft shadows under everything that stands on the floor.
+// blob shadows
 const shade=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({map:softDot,color:'#000000',transparent:true,opacity:.75,depthWrite:false,fog:false}),4);
 shade.frustumCulled=false;shade.renderOrder=-1;scene.add(shade);
-// Sparks and shards: one draw call each.
+// sparks and shards
 function swarm(geometry,count){
  const m=new THREE.InstancedMesh(geometry,new THREE.MeshBasicMaterial({fog:false}),count);
  m.setColorAt(0,mixer);m.count=0;m.frustumCulled=false;scene.add(m);return m
@@ -463,7 +463,7 @@ function drawShatter(r){
 }
 const none=[];
 
-// Size, field of view and quality. A paused game is drawn once more when any of them changes.
+// size, fov, quality. redraws once if paused
 let w,h,dirty=true;
 const views={normal:68,wide:80,ultra:92},tallViews={normal:82,wide:92,ultra:100};
 function resize(){
@@ -485,7 +485,7 @@ function burst(r,x,y,color,num=18){
   r.particles.push({x,y,z:.6,vx:f*Math.cos(a),vy:f*Math.sin(a),vz:1+Math.random()*3,color,life:.38+Math.random()*.4})
  }
 }
-// Crystal shatter: shards fly out in depth, with a flash and a ring.
+// crystal break effect
 function shatter(r,x,y,color){
  r.shards=Array.from({length:24},()=>{
   const a=Math.random()*6.28,f=1+Math.random()*3;
@@ -507,7 +507,7 @@ const eye=new THREE.Vector3(),look=new THREE.Vector3(),proj=new THREE.Vector3();
 
 function placeGem(slot,x,height,z,k,t){
  slot.g.visible=true;slot.g.position.set(x,height,z);slot.m.geometry=gemModels[k];
- // Swing instead of a full spin, so the pixel art always faces the player.
+ // swing, not a full spin
  slot.m.rotation.y=yaw+Math.PI+Math.sin(t*1.8+x)*.75;
  slot.base.position.y=.045-height;slot.m.scale.setScalar(1.3);slot.beam.position.y=.3; // the beam starts above the crystal
  for(const m of slot.mats)m.color.set(crystals[k][3])
@@ -518,7 +518,7 @@ function drawRound(r,t,dt){
  hero.body.position.y=moving?Math.abs(Math.sin(t*14))*.07:0;hero.body.rotation.x=moving?.1:0;
  hero.legs.forEach((l,i)=>{const s=moving?Math.sin(t*14+i*Math.PI):0;l.position.z=s*.12;l.position.y=Math.max(0,-s)*.04});
  hero.tail.rotation.y=Math.sin(t*(moving?12:3))*.35;
- // Shadow's phase makes the runner see-through; a broken shield makes the runner blink.
+ // phase = see-through, broken shield = blink
  const phased=p.type===3&&p.active>0,m=hero.material;
  if(m.transparent!==phased){m.transparent=phased;m.needsUpdate=true}
  m.opacity=phased?.4:1;
@@ -557,12 +557,12 @@ function chase(r,dt){
  }
  camera.lookAt(look);
 }
-// Each crystal thickens the fog. The ninth one clears it.
+// more fog per crystal, gone at 9
 let thick=0;
 function fogUp(r,playing,dt,snap){
  const want=!r||!playing||!setting('fog')||r.taken>=9?0:r.taken/8;
  thick=snap?want:thick+(want-thick)*(1-Math.exp(-dt*(want<thick?3.5:1.4)));
- // From far away (menu and countdown) the whole station must stay visible.
+ // keep the station visible from far
  const back=playing&&r?Math.min(1,r.ready/2.4)*40:40;
  const near=10-7.4*thick+back,far=1/((1-thick)/38+thick/12)+back;
  shared.mist.value.set(near,far);shared.thick.value=thick;
@@ -584,7 +584,7 @@ function alarmGlow(t){
  const d=state==='PLAYING'&&round?round.danger||0:0;
  alarm.style.opacity=d*(.6+.4*Math.sin(t*(6+10*d)))
 }
-const stepGap=Math.PI/14; // one thud per stride of the 3D legs
+const stepGap=Math.PI/14; // match the leg speed
 function render(t){
  alarmGlow(t);
  const dt=Math.min(.1,Math.max(0,t-last));last=t;
@@ -604,10 +604,10 @@ function render(t){
   drawMap(r,t);satchel(r);hud(r);
   const count=state==='READY_COUNTDOWN',from=typeof panicAt==='function'?panicAt(r.level):45,panic=r.time>=from&&r.time<from+2;
   const banner=$('#banner');banner.textContent=count?Math.ceil(r.ready):panic?'PANIC MODE':'';banner.style.color=panic?'#ff4186':'#fff';
-  // The clock stops when a round ends, so count the time after it too.
+  // r.time stops at the end, add r.end
   $('#pop').textContent=r.time+r.end-r.last<.8?'+'+r.combo*100+(r.combo>1?' ×'+r.combo:''):''
  }
- // A paused picture stays on screen; draw it again only after a resize or a setting change.
+ // paused: only redraw after resize or a setting change
  if(paused&&!dirty)return;
  if(r){
   if(playing){chase(r,dt);lamp.position.set(r.p.x,2,r.p.y)}
@@ -616,7 +616,7 @@ function render(t){
  lamp.intensity=playing?3:0;shared.clock.value=clock;
  castAura(r,clock);fogUp(r,playing,dt,snap||paused);
  trimMat.emissiveIntensity=.75+.08*Math.sin(clock*2);
- // A pad right in front of the camera would hide the runner.
+ // hide a pad if it blocks the camera
  pads.forEach((m,i)=>m.visible=Math.hypot(camera.position.x-i*24,camera.position.z-16)>3.4);
  camera.updateMatrixWorld();
  for(const s of scenery)s.frame?.(clock,paused?0:dt,r,thick);

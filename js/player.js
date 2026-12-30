@@ -4,7 +4,7 @@ const heroes=[
  ['Glitch','Burst of speed','#ff529b',5.9],
  ['Shadow','Phase past guardians','#b088ff',5]
 ];
-// Runners offered to the player. Types are indexes into heroes.
+// playable runners (index in heroes)
 const roster=[1,2,3];
 function steer(p,d){
  p.wish=d;

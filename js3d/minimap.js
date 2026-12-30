@@ -1,5 +1,4 @@
-// Mini map. drawMap(r,t) is called once per frame while a round is on screen.
-// The maze and the rim are painted once; each frame only moves, turns and clips them.
+// mini map. maze and rim are painted once, then only moved and turned
 const mapEl=$('#map'),mapPen=mapEl.getContext('2d'),mazeLayer=document.createElement('canvas'),rimLayer=document.createElement('canvas');
 const radarTiles=5.5; // radar radius in tiles
 let mapMode,mapRound,mapStale=true;
@@ -13,7 +12,7 @@ function fitMap(){
  if(mapMode==='off'||!w)return;
  if(mapEl.width!==w||mapEl.height!==h){mapEl.width=w;mapEl.height=h}
  mapStale=true;
- // Resizing clears the canvas, so repaint now instead of showing an empty frame.
+ // resize clears the canvas
  if(round)drawMap(round,last)
 }
 function paintMaze(type,u){
@@ -25,7 +24,7 @@ function paintMaze(type,u){
   const x=(n%W+.5)*u,y=((n/W|0)+.5)*u;
   for(let d=0;d<2;d++)if(graph[n][d]!=null){g.moveTo(x,y);g.lineTo(x+dirs[d][0]*u,y+dirs[d][1]*u)}
  }
- // Corridors like roads: a bright edge around a lighter floor.
+ // corridors look like roads
  g.lineCap=g.lineJoin='round';
  g.lineWidth=u*.86;g.strokeStyle=th.top;g.stroke();
  g.lineWidth=u*.62;g.strokeStyle=blend(th.bg,th.top,.42);g.stroke()
@@ -45,13 +44,13 @@ function paintRim(type){
  g.fillStyle=soft;g.beginPath();g.arc(c,c,R,0,7);g.fill();
  const band=c-R;
  ring(R+band*.5,band*.98,'#0a0920');ring(R+band*.55,band*.62,metal);ring(R+band*.1,Math.max(1,band*.14),th.top);
- // Rivets
+ // rivets
  g.fillStyle='#2b2e4a';
  for(let i=0;i<12;i++){const a=(i+.5)*Math.PI/6;g.beginPath();g.arc(c+Math.cos(a)*(R+band*.55),c+Math.sin(a)*(R+band*.55),band*.11,0,7);g.fill()}
 }
 // This frame's view: centre in pixels, centre in tiles, tile size, turn, clamp radius and blip size.
 const view={cx:0,cy:0,px:0,py:0,u:1,cos:1,sin:0,max:Infinity,s:1};
-// Diamond for a crystal, shield for the pickup. Out of range they wait on the rim.
+// crystals and shield, stuck to the rim when far
 function itemBlip(n,color,shield){
  const g=mapPen,v=view;
  let dx=(n%W+.5-v.px)*v.u,dy=((n/W|0)+.5-v.py)*v.u,s=v.s*1.15;
@@ -70,7 +69,7 @@ function drawMap(r,t){
  const g=mapPen,v=view,w=mapEl.width,h=mapEl.height,full=mapMode==='full',type=r.p.type;
  const R=mapInner(),edge=full?mapBorder():0,u=full?(w-edge*2)/W:R/radarTiles;
  if(mapStale||mapRound!==r){mapStale=false;mapRound=r;paintMaze(type,u);paintRim(type)}
- // Heading up: yaw 0 looks down the page, so half a turn puts it at the top.
+ // yaw 0 looks down, so add half a turn
  const turn=!full&&setting('mapRotate')?yaw-Math.PI:0,cos=v.cos=Math.cos(turn),sin=v.sin=Math.sin(turn);
  const cx=v.cx=w/2,cy=v.cy=h/2,px=v.px=full?W/2:r.p.x+.5,py=v.py=full?H/2:r.p.y+.5,s=v.s=full?u*.62:R*.095;
  v.u=u;v.max=full?Infinity:R-s*.7;
@@ -82,7 +81,7 @@ function drawMap(r,t){
  g.restore();
  g.drawImage(rimLayer,0,0);
  if(!full){
-  // North marker on the rim.
+  // N on the rim
   const q=(R+w/2)/2,nx=cx+sin*q,ny=cy-cos*q,b=w*.052;
   g.fillStyle='#0a0920';g.beginPath();g.arc(nx,ny,b,0,7);g.fill();
   g.fillStyle='#fff';g.font='bold '+Math.round(b*1.6)+'px Arial';g.textAlign='center';g.textBaseline='middle';g.fillText('N',nx,ny+b*.1)
@@ -93,11 +92,11 @@ function drawMap(r,t){
   for(const n of r.used){
    k++;
    let flying=false;for(let i=0;i<r.flights.length;i++)if(r.flights[i].n===n)flying=true;
-   // A landing crystal blinks until it can be picked up.
+   // blink while landing
    if(flying?Math.floor(t*10)%2:r.gems.has(n))itemBlip(n,crystals[k][3],false)
   }
  }
- // Guardians go on top: a crystal must never hide one.
+ // guardians on top
  if(setting('mapEnemies'))for(let i=0;i<r.foes.length;i++){
   const e=r.foes[i],dx=(e.x+.5-px)*u,dy=(e.y+.5-py)*u;
   if(!full&&Math.hypot(dx,dy)>R-s*.6)continue;
@@ -107,7 +106,7 @@ function drawMap(r,t){
   g.beginPath();g.arc(x,y,s*(.88+.1*Math.sin(t*10+i*2)),0,7);g.stroke();g.fill();
   g.fillStyle='#fff';g.beginPath();g.arc(x,y,s*.3,0,7);g.fill()
  }
- // Runner arrow
+ // runner
  g.save();g.translate(cx+(r.p.x+.5-px)*u,cy+(r.p.y+.5-py)*u);g.rotate(turn+Math.PI-yaw);
  const a=full?s*1.35:s*1.25;
  g.beginPath();g.moveTo(0,-a*1.15);g.lineTo(a*.85,a*.85);g.lineTo(0,a*.4);g.lineTo(-a*.85,a*.85);g.closePath();

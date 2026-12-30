@@ -1,4 +1,4 @@
-// Scenery outside the maze: sky, stars, Saturn, the station hull and drifting astronauts.
+// sky, stars, saturn, station and astronauts
 {
 const saturnPalette=['#f6dfae','#d9a866','#b9824a'];
 const skyFog='gl_FragColor.rgb=mix(gl_FragColor.rgb,fogTint,hide);';
@@ -7,7 +7,7 @@ const shader=(uniforms,vertexShader,fragmentShader,more={})=>new THREE.ShaderMat
  fragmentShader:'uniform vec3 fogTint;uniform float hide;\n'+fragmentShader,...more});
 const local='varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
 
-// Sky dome: the theme colours with soft pixel clouds. It moves with the camera.
+// sky
 const heaven=new THREE.Group();scene.add(heaven);
 const low={value:new THREE.Color()},mid={value:new THREE.Color()},neb={value:new THREE.Color()};
 const dome=new THREE.Mesh(new THREE.SphereGeometry(90,32,20),shader({low,mid,neb,high:shared.high},local,`varying vec3 p;uniform vec3 low,mid,neb;uniform float high;
@@ -32,7 +32,7 @@ starGeo.setAttribute('position',new THREE.Float32BufferAttribute(starPos,3));sta
 const stars=new THREE.Points(starGeo,new THREE.PointsMaterial({size:2.4,sizeAttenuation:false,vertexColors:true,fog:false,transparent:true,depthWrite:false,toneMapped:false}));
 stars.renderOrder=2;heaven.add(stars);
 
-// Saturn: banded globe, ring with a gap, and the shadows they cast on each other.
+// saturn
 const saturn=new THREE.Group(),tilt=new THREE.Group();saturn.add(tilt);scene.add(saturn);
 const [c0,c1,c2]=saturnPalette.map(c=>({value:new THREE.Color(c)})),sunSide={value:new THREE.Vector3(-.62,.5,.6).normalize()};
 const globe=new THREE.Mesh(new THREE.SphereGeometry(6.6,48,32),shader({c0,c1,c2,sunSide},'varying vec3 p,n;void main(){p=position/6.6;n=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -49,7 +49,7 @@ const ring=new THREE.Mesh(new THREE.RingGeometry(8.2,15,96),shader({c0,c1},local
 void main(){float r=(length(p.xy)-8.2)/6.8,q=floor(r*26.)/26.;
 float a=.55+.4*sin(q*37.)*sin(q*11.+1.);a*=smoothstep(0.,.08,r)*(1.-smoothstep(.94,1.,r));if(q>.6&&q<.68)a*=.08;
 vec3 c=mix(c0,c1,.5+.5*sin(q*23.))*1.05;
-// The globe's shadow falls on the far right part of the ring.
+// planet shadow on the ring
 vec2 s=normalize(vec2(.75,.55));float along=dot(p.xy,s),off=abs(dot(p.xy,vec2(-s.y,s.x)));if(along>0.&&off<6.4)c*=.16;
 gl_FragColor=vec4(c,a);${skyFog}
 #include <colorspace_fragment>
@@ -57,7 +57,7 @@ gl_FragColor=vec4(c,a);${skyFog}
 ring.rotation.x=-Math.PI/2;tilt.add(globe,ring);tilt.rotation.set(.36,0,-.32);globe.renderOrder=ring.renderOrder=3;
 const ahead=new THREE.Vector3();
 function placeSaturn(){
- // Saturn swings with the camera but never leaves the view, whichever way the runner goes.
+ // keep saturn on screen
  camera.getWorldDirection(ahead);
  const heading=Math.atan2(ahead.x,ahead.z),half=camera.fov/2*Math.PI/180,wide=Math.atan(Math.tan(half)*camera.aspect);
  const playing=document.body.classList.contains('playing'),reach=Math.min(.62,wide*.55);
@@ -66,7 +66,7 @@ function placeSaturn(){
  saturn.lookAt(camera.position)
 }
 
-// Station hull under the maze, with solar wings and masts outside the walls.
+// station under the maze, wings and masts
 const hull=[[geo,25.6,.7,17.6,12,-.56,8,'#2c2f48',.1],[geo,22,.8,14,12,-1.2,8,'#1f2136',.1]];
 for(const x of [-1,25])for(const z of [3,12]){
  const s=x<0?-1:1;hull.push([geo,2,.14,.2,x+s*.4,-.4,z,'#8b90a8',.1]);
@@ -75,7 +75,7 @@ for(const x of [-1,25])for(const z of [3,12]){
 for(const [x,z] of [[-.2,-.9],[24.4,-.9],[12,-1]])hull.push([geo,.16,3,.16,x,1,z,'#8b90a8',.1],[geo,.7,.08,.08,x,2.2,z,'#8b90a8',.1],[geo,.22,.22,.22,x,2.6,z,'#fff2c3',1.6]);
 mesh(scene,bake(hull),lit({vertexColors:true}),false);
 
-// Voxel astronauts: one shared model, one draw call.
+// astronauts
 const S='#eef0fa',D='#8f96b5',O='#ff9f3d',man=[
  [geo,.5,.55,.34,0,0,0,S,.25],[geo,.44,.5,.24,0,.04,-.29,D,.2],[geo,.3,.16,.05,0,.04,.19,D,.2],[geo,.08,.06,.03,-.06,.05,.22,'#ff5a4a',1],[geo,.08,.06,.03,.06,.05,.22,'#5affc0',1],
  [geo,.52,.46,.46,0,.5,0,S,.25],[geo,.4,.28,.06,0,.5,.23,'#2a4a86',.5],[geo,.12,.07,.02,-.09,.57,.265,'#cfeaff',1],[geo,.54,.06,.36,0,-.2,0,O,.5],
@@ -89,7 +89,7 @@ function drift(t){
   const a=i/crowd*6.283+t*(.022+i%3*.006),out=1+i%3*.16;
   who.position.set(12+Math.cos(a)*17*out,2.7+i%4*.65+Math.sin(t*.35+i*2)*.7,8+Math.sin(a)*13*out);
   who.rotation.set(t*.19+i,t*.26+i*2,Math.sin(t*.17+i)*1.2);
-  // Astronauts shrink away before they get in front of the camera.
+  // shrink if too close to the camera
   who.scale.setScalar((1.1+i%3*.2)*Math.min(1,Math.max(.001,(who.position.distanceTo(camera.position)-7)/5)));
   who.updateMatrix();men.setMatrixAt(i,who.matrix)
  }

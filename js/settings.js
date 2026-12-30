@@ -1,4 +1,4 @@
-// Player preferences from the features menu. They are saved on this device.
+// features menu settings, saved in localStorage
 const settingDefaults={
  map:'radar',        // 'radar' (circle around the runner), 'full' or 'off'
  mapEnemies:true,    // show guardians on the map

@@ -1,9 +1,9 @@
-/* Features menu, controller prompts and focus styles. */
+/* features menu, button hints, focus */
 .second{font-size:clamp(13px,2.1svh,19px);padding:.6em 1.1em;border:2px solid #8f7bd8;border-radius:4px;background:#141238dc;color:#f4f0ff}
 .second:hover{border-color:var(--ice)}
 .more{display:flex;gap:14px;margin-top:clamp(20px,4svh,40px)}
 dialog .second{width:min(260px,100%);font-size:16px}
-/* One clear ring for keys and controller; the mouse has its own hover style. */
+/* focus ring for keys and controller */
 button:focus-visible,#initials:focus-visible{outline:none}
 body:not(.pointer) :is(button,[role=group]):focus{outline:3px solid #fff;outline-offset:4px;box-shadow:0 0 0 4px #070a24,0 0 26px 6px var(--ice)}
 body:not(.pointer) dialog .row:focus{outline-offset:-2px;background:#3a2f86;box-shadow:none}
