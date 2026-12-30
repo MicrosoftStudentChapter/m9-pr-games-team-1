@@ -84,6 +84,7 @@ function fx(key,v=1,foe){
  if(key==='shieldtick')return tone(988,.07,.02,0,'sine',880,echo);
  const notes={boom:[160,93,55],lob:[370,600,880],land:[1320],ui:[620,830],count:[440],go:[660,990,1320],power:[330,495,660,990],
  panic:[440,220,440,220,440],win:[523,659,784,988,1047,1568],lose:[370,294,220,147,73]}[key];
+ if(!Array.isArray(notes))return;
  const length=key==='ui'?.05:['win','lose','panic'].includes(key)?.22:.115;
  notes.forEach((f,i)=>tone(f,length*1.7,.054,i*length*.63,'triangle',f,key==='panic'?musicBed().echo:echo))
 }
