@@ -10,27 +10,55 @@ const local='varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*
 // sky
 const heaven=new THREE.Group();scene.add(heaven);
 const low={value:new THREE.Color()},mid={value:new THREE.Color()},neb={value:new THREE.Color()};
-const dome=new THREE.Mesh(new THREE.SphereGeometry(90,32,20),shader({low,mid,neb,high:shared.high},local,`varying vec3 p;uniform vec3 low,mid,neb;uniform float high;
+const dome=new THREE.Mesh(new THREE.SphereGeometry(90,32,20),shader({low,mid,neb,high:shared.high,clock:shared.clock},local,`varying vec3 p;uniform vec3 low,mid,neb;uniform float high,clock;
 float hash(vec3 c){return fract(sin(dot(c,vec3(12.9,78.2,37.7)))*437.58);}
 float soft(vec3 c){vec3 i=floor(c),f=fract(c);f=f*f*(3.-2.*f);
 return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
-void main(){vec3 d=normalize(p);float up=smoothstep(-.12,.5,d.y);
-vec3 c=mix(mid,low,up);
-if(high>.5){vec3 q=floor(d*110.)/110.;float n=soft(q*4.)*.6+soft(q*9.)*.4;c+=neb*smoothstep(.5,.85,n)*.55;}
-gl_FragColor=vec4(mix(fogTint,c,smoothstep(-.22,.02,d.y)),1.);${skyFog}
+void main(){vec3 d=normalize(p);
+vec3 c=mix(mid,low,smoothstep(-.1,.75,abs(d.y+.2)));
+if(high>.5){vec3 q=floor(d*130.)/130.,s=q+vec3(clock*.002,0.,0.);
+// two clouds and a bright band across them
+float n=soft(s*4.)*.6+soft(s*9.)*.4,m=soft(s*3.+7.)*.65+soft(s*13.)*.35,band=exp(-pow((q.y+.36+q.x*.28)*4.5,2.));
+c+=neb*smoothstep(.46,.85,n)*.46+neb*vec3(1.5,.6,1.1)*smoothstep(.55,.9,m)*.4+(neb*.5+.05)*band*(.35+n*.6);}
+else c+=neb*.12;
+gl_FragColor=vec4(c,1.);${skyFog}
 #include <colorspace_fragment>
 }`,{side:THREE.BackSide,depthWrite:false}));
 dome.renderOrder=1;heaven.add(dome);
-const starPos=[],starCol=[],tint=new THREE.Color();
-for(let i=0;i<1100;i++){
- const a=Math.random()*6.28,e=Math.random()*1.35-.15,v=.45+Math.random()*.55;
- starPos.push(85*Math.cos(a)*Math.cos(e),85*Math.sin(e),85*Math.sin(a)*Math.cos(e));
+// Three layers of stars. Near ones move more when the camera slides, and each one twinkles on its own.
+const starPos=[],starCol=[],starKind=[],tint=new THREE.Color(),shift={value:new THREE.Vector3()},grain={value:1};
+for(let i=0;i<2400;i++){
+ const a=Math.random()*6.28,y=Math.random()*1.9-1,q=Math.sqrt(1-y*y),layer=i%12?i%3?0:1:2,v=[.5,.75,1][layer]*(.55+Math.random()*.45);
+ starPos.push(82*Math.cos(a)*q,82*y,82*Math.sin(a)*q);starKind.push([.12,.4,1][layer],[1.6,2.4,3.6][layer],Math.random()*6.28);
  tint.set(['#ffffff','#cfe0ff','#ffe6bf'][i%3]).multiplyScalar(v);starCol.push(tint.r,tint.g,tint.b)
 }
 const starGeo=new THREE.BufferGeometry();
-starGeo.setAttribute('position',new THREE.Float32BufferAttribute(starPos,3));starGeo.setAttribute('color',new THREE.Float32BufferAttribute(starCol,3));
-const stars=new THREE.Points(starGeo,new THREE.PointsMaterial({size:2.4,sizeAttenuation:false,vertexColors:true,fog:false,transparent:true,depthWrite:false,toneMapped:false}));
-stars.renderOrder=2;heaven.add(stars);
+for(const [k,list] of [['position',starPos],['tone',starCol],['kind',starKind]])starGeo.setAttribute(k,new THREE.Float32BufferAttribute(list,3));
+const stars=new THREE.Points(starGeo,shader({shift,grain,clock:shared.clock},`attribute vec3 tone,kind;uniform vec3 shift;uniform float grain,clock;varying vec3 c;
+void main(){c=tone*(.78+.22*sin(clock*(.5+kind.z*.25)+kind.z*9.));
+gl_Position=projectionMatrix*modelViewMatrix*vec4(position-shift*kind.x,1.);gl_PointSize=kind.y*grain;}`,`varying vec3 c;
+void main(){gl_FragColor=vec4(c,1.-hide*1.2);
+#include <colorspace_fragment>
+}`,{transparent:true,depthWrite:false}));
+stars.frustumCulled=false;stars.renderOrder=2;heaven.add(stars);
+// slow meteors, one every few seconds
+const trail=drawTexture(64,8,g=>{
+ const a=g.createLinearGradient(0,0,64,0);a.addColorStop(0,'#ffffff00');a.addColorStop(.8,'#ffffff70');a.addColorStop(1,'#ffffff');g.fillStyle=a;g.fillRect(0,3,60,2);g.fillStyle='#fff';g.fillRect(58,2,5,4)
+});
+const meteors=[0,1,2].map(i=>{
+ const m=new THREE.Mesh(new THREE.PlaneGeometry(9,1.1),new THREE.MeshBasicMaterial({map:trail,color:['#cfe8ff','#ffdcae','#d9c8ff'][i],transparent:true,depthWrite:false,fog:false,blending:THREE.AdditiveBlending}));
+ m.renderOrder=2;heaven.add(m);return m
+});
+const chance=n=>{const v=Math.sin(n*127.1)*437.58;return v-Math.floor(v)};
+function fly(t,thick){
+ meteors.forEach((m,i)=>{
+  const turn=t/(11+i*4)+i*.37,n=Math.floor(turn)+i*50,k=(turn%1)/.55;m.visible=k<1;if(k>=1)return;
+  // across the north sky, new path each time
+  const a=(chance(n)-.5)*1.5+(k-.5)*.45,e=-.42+chance(n+.5)*.75-k*.13;
+  m.position.set(Math.sin(a)*Math.cos(e),Math.sin(e),-Math.cos(a)*Math.cos(e)).multiplyScalar(78);
+  m.rotation.set(e,-a,-.28,'YXZ');m.material.opacity=Math.sin(Math.PI*k)*.8*(1-thick*.7)
+ })
+}
 
 // saturn
 const saturn=new THREE.Group(),tilt=new THREE.Group();saturn.add(tilt);scene.add(saturn);
@@ -56,14 +84,17 @@ gl_FragColor=vec4(c,a);${skyFog}
 }`,{transparent:true,depthWrite:false,side:THREE.DoubleSide}));
 ring.rotation.x=-Math.PI/2;tilt.add(globe,ring);tilt.rotation.set(.36,0,-.32);globe.renderOrder=ring.renderOrder=3;
 const ahead=new THREE.Vector3();
-function placeSaturn(){
- // keep saturn on screen
+function placeSaturn(t){
+ // Saturn has its own place in the north. It only depends on where the camera is, never on the runner's heading.
  camera.getWorldDirection(ahead);
- const heading=Math.atan2(ahead.x,ahead.z),half=camera.fov/2*Math.PI/180,wide=Math.atan(Math.tan(half)*camera.aspect);
- const playing=document.body.classList.contains('playing'),reach=Math.min(.62,wide*.55);
- const a=heading+(playing?-reach*Math.sin(heading-Math.PI/4):-reach*1.05),up=Math.asin(ahead.y)+half-(playing?.17:.24);
- const far=70;saturn.position.set(Math.sin(a)*Math.cos(up),Math.sin(up),Math.cos(a)*Math.cos(up)).multiplyScalar(far).add(camera.position);
- saturn.lookAt(camera.position)
+ const heading=Math.atan2(ahead.x,ahead.z),tip=Math.asin(ahead.y),half=camera.fov/2*Math.PI/180,wide=Math.atan(Math.tan(half)*camera.aspect);
+ const x=camera.position.x-12,z=Math.max(-6,Math.min(12,camera.position.z-8)),play=smooth((-tip-.2)/(pitch-.2));
+ // tall screens: smaller and on the left, next to the radar
+ const tall=camera.aspect<1;
+ const right=wide*(tall?.45-.95*play:.42+.1*play)-x*.009*play+.012*Math.sin(t*.06),up=half-.24+play*(tall?-.05+z*.006:.05+z*.013)+.008*Math.sin(t*.09);
+ const a=heading-right,e=tip+up;
+ saturn.position.set(Math.sin(a)*Math.cos(e),Math.sin(e),Math.cos(a)*Math.cos(e)).multiplyScalar(74).add(camera.position);
+ saturn.scale.setScalar(tall?.62:1);saturn.lookAt(camera.position)
 }
 
 // station under the maze, wings and masts
@@ -86,21 +117,26 @@ men.frustumCulled=false;scene.add(men);
 const who=new THREE.Object3D();
 function drift(t){
  for(let i=0;i<crowd;i++){
-  const a=i/crowd*6.283+t*(.022+i%3*.006),out=1+i%3*.16;
-  who.position.set(12+Math.cos(a)*17*out,2.7+i%4*.65+Math.sin(t*.35+i*2)*.7,8+Math.sin(a)*13*out);
-  who.rotation.set(t*.19+i,t*.26+i*2,Math.sin(t*.17+i)*1.2);
+  const a=i/crowd*6.283+t*(.02+i%3*.005),out=1+i%3*.13;
+  // rings around the station, some above and some below it
+  who.position.set(12+Math.cos(a)*18.5*out,[2.4,-1.5,3.6,.4][i%4]+Math.sin(t*.3+i*2)*.8,8+Math.sin(a)*13.5*out);
+  who.rotation.set(t*.16+i,t*.21+i*2,Math.sin(t*.15+i)*1.1);
   // shrink if too close to the camera
-  who.scale.setScalar((1.1+i%3*.2)*Math.min(1,Math.max(.001,(who.position.distanceTo(camera.position)-7)/5)));
+  who.scale.setScalar((1.5+i%3*.25)*smooth((who.position.distanceTo(camera.position)-6)/6)+.001);
   who.updateMatrix();men.setMatrixAt(i,who.matrix)
  }
  men.instanceMatrix.needsUpdate=true
 }
+const lowTo=new THREE.Color(),midTo=new THREE.Color(),nebTo=new THREE.Color();let ready=false;
 scenery.push({
- paint(th){low.value.set(th.sky[0]);mid.value.set(th.sky[2]).lerp(low.value,.35);neb.value.set(th.neb).multiplyScalar(.5)},
+ paint(th){lowTo.set(th.sky[0]);midTo.set(th.sky[2]).lerp(lowTo,.35);nebTo.set(th.neb).multiplyScalar(.5)},
  frame(t,dt,r,thick){
-  heaven.position.copy(camera.position);fogTint.value.copy(scene.fog.color);
-  hide.value=thick*.62;stars.material.opacity=1-thick*.75;
-  placeSaturn();men.visible=!!setting('astronauts');if(men.visible)drift(t)
+  // the sky fades to the new theme
+  const k=ready?1-Math.exp(-dt*3):1;ready=true;low.value.lerp(lowTo,k);mid.value.lerp(midTo,k);neb.value.lerp(nebTo,k);
+  heaven.position.copy(camera.position);fogTint.value.copy(scene.fog.color);hide.value=thick*.6;
+  shift.value.set(camera.position.x-12,camera.position.y-10,camera.position.z-14);grain.value=renderer.getPixelRatio();
+  placeSaturn(t);fly(t,thick);men.visible=!!setting('astronauts');if(men.visible)drift(t)
  }
 });
 }
+renderer.compile(scene,camera); // no shader hiccups later
