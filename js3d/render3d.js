@@ -759,3 +759,4 @@ function render(t){
  for(const s of scenery)s.frame?.(clock,paused?0:dt,r,thick);
  renderer.render(scene,camera);dirty=false
 }
+  if(typeof heroPortrait==='function')return heroPortrait(c,i,t);
