@@ -31,7 +31,7 @@ function popup(title,content,kind=''){
  dialog.className=kind;dialog.innerHTML='<h2>'+title+'</h2>'+content;if(!dialog.open)dialog.showModal();navFocus();dialog.scrollTop=0
 }
 function help(first=false){
- popup('HOW TO PLAY','<p>Collect <strong>9 crystals</strong> in 60 seconds and dodge the guardians. Two crystals are out at a time. Every crystal thickens the fog.</p>'+hint('help')+primary(first?'READY':'GOT IT',first?'begin':'close'))
+ popup('HOW TO PLAY','<p>Collect <strong>9 crystals</strong> in 60 seconds and dodge the guardians. Two crystals are out at a time. Every crystal thickens the fog.</p><p><strong>One shield</strong> appears each round. Pick it up and it blocks one hit.</p>'+hint('help')+primary(first?'READY':'GOT IT',first?'begin':'close'))
 }
 let before;
 function pause(){
@@ -88,6 +88,10 @@ function hud(r){
  const type=r.p.type,key=inputMode==='gamepad'?'Ⓐ':inputMode==='touch'?'TAP':'[SPACE]';
  label('#ability',type<2?'ALWAYS FAST':(type===2?'BOOST ':'PHASE ')+(r.p.active?'ACTIVE':r.p.cool?Math.ceil(r.p.cool)+'s':key));
  $('#ability').disabled=type<2;
+ // The shield lies on the map, is held, or is spent. Before it appears the icon is hidden.
+ const here=r.shield!=null,held=!!r.p.shield;if(here||held)r.shieldSeen=true;
+ const look=held?'held':here?'map':r.shieldSeen?'used':'',el=$('#shield');
+ if(el.dataset.is!==look){el.dataset.is=look;el.setAttribute('aria-label',{held:'Shield ready',map:'Shield on the map',used:'Shield used'}[look]||'')}
 }
 const actions={select,menu,pick,start,begin,features,help:()=>help(),pause,resume,close:closeBox,sound:audioSettings,best:board,submit,
  // A click on a choice picks it; anywhere else on the row takes the next one.

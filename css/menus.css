@@ -40,6 +40,11 @@ dialog .ends .primary{margin:0 0 8px;font-size:19px}
 #toast{position:fixed;inset:auto;top:13svh;left:50%;transform:translateX(-50%);margin:0;padding:10px 18px;border:2px solid var(--ice);border-radius:4px;background:#141238f2;color:#fff;font-weight:bold;font-size:15px;letter-spacing:.06em;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .16s}
 #toast.on{opacity:1}
 #level,#ability{background:#0a0826c7;border-radius:4px;padding:7px 12px}
+#shield{width:clamp(20px,3.6svh,34px);height:clamp(23px,4.2svh,40px);margin-left:8px;stroke-width:1.2;stroke:#9fe8ff;shape-rendering:crispEdges;visibility:hidden}
+#shield[data-is]:not([data-is=""]){visibility:visible}
+#shield .crack{display:none}
+#shield[data-is=held]{filter:drop-shadow(0 0 6px #6fdcff)}#shield[data-is=held] path:first-child{fill:#7fe3ff;stroke:#e9fbff}
+#shield[data-is=used]{opacity:.45;stroke:#a7a3c4}#shield[data-is=used] .crack{display:block}
 @media(max-width:740px) and (orientation:portrait){
  .grid{grid-template-columns:repeat(3,1fr);gap:8px}.card{width:29vw;font-size:17px}.card canvas{width:25vw}.card small{padding:0 6px}
  .feat{grid-template-columns:1fr}
