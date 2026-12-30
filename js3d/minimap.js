@@ -1,4 +1,4 @@
-// mini map. maze and rim are painted once, then only moved. north is always up
+// mini map. maze and rim are painted once, then only moved and turned
 const mapEl=$('#map'),mapPen=mapEl.getContext('2d'),mazeLayer=document.createElement('canvas'),rimLayer=document.createElement('canvas');
 const radarTiles=5.5; // radar radius in tiles
 let mapMode,mapRound,mapStale=true;
@@ -47,17 +47,14 @@ function paintRim(type){
  // rivets
  g.fillStyle='#2b2e4a';
  for(let i=0;i<12;i++){const a=(i+.5)*Math.PI/6;g.beginPath();g.arc(c+Math.cos(a)*(R+band*.55),c+Math.sin(a)*(R+band*.55),band*.11,0,7);g.fill()}
- // N at the top
- const y=band/2,b=w*.052;
- g.fillStyle='#0a0920';g.beginPath();g.arc(c,y,b,0,7);g.fill();
- g.fillStyle='#fff';g.font='bold '+Math.round(b*1.6)+'px Arial';g.textAlign='center';g.textBaseline='middle';g.fillText('N',c,y+b*.1)
 }
-// This frame's view: centre in pixels, centre in tiles, tile size, clamp radius and blip size.
-const view={cx:0,cy:0,px:0,py:0,u:1,max:Infinity,s:1};
+// This frame's view: centre in pixels, centre in tiles, tile size, turn, clamp radius and blip size.
+const view={cx:0,cy:0,px:0,py:0,u:1,cos:1,sin:0,max:Infinity,s:1};
 // Crystal and shield, stuck to the rim when far. There the crystal is bigger, pulses and points outwards.
 function itemBlip(n,color,shield,t){
  const g=mapPen,v=view;
- let dx=(n%W+.5-v.px)*v.u,dy=((n/W|0)+.5-v.py)*v.u,s=v.s*1.15;
+ const mx=(n%W+.5-v.px)*v.u,my=((n/W|0)+.5-v.py)*v.u;
+ let dx=mx*v.cos-my*v.sin,dy=mx*v.sin+my*v.cos,s=v.s*1.15;
  const d=Math.hypot(dx,dy);
  const far=d>v.max;
  if(far){const k=(v.max-(shield?0:v.s*.9))/d;dx*=k;dy*=k;s=v.s*(shield?.85:1.2+.12*Math.sin(t*6))}
@@ -78,15 +75,23 @@ function drawMap(r,t){
  const g=mapPen,v=view,w=mapEl.width,h=mapEl.height,full=mapMode==='full',type=r.p.type;
  const R=mapInner(),edge=full?mapBorder():0,u=full?(w-edge*2)/W:R/radarTiles;
  if(mapStale||mapRound!==r){mapStale=false;mapRound=r;paintMaze(type,u);paintRim(type)}
+ // yaw Math.PI looks north, so nothing to turn there
+ const turn=!full&&setting('mapRotate')!==false?yaw-Math.PI:0,cos=v.cos=Math.cos(turn),sin=v.sin=Math.sin(turn);
  const cx=v.cx=w/2,cy=v.cy=h/2,px=v.px=full?W/2:r.p.x+.5,py=v.py=full?H/2:r.p.y+.5,s=v.s=full?u*.62:R*.095;
  v.u=u;v.max=full?Infinity:R-s*.7;
  g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.clearRect(0,0,w,h);
  g.save();g.beginPath();
  if(full)g.roundRect(edge*.5,edge*.5,w-edge,h-edge,edge*2);else g.arc(cx,cy,R+1,0,7);
  g.clip();g.fillStyle='#040312';g.fillRect(0,0,w,h);
- g.drawImage(mazeLayer,cx-px*u,cy-py*u);
+ g.translate(cx,cy);g.rotate(turn);g.drawImage(mazeLayer,-px*u,-py*u);
  g.restore();
  g.drawImage(rimLayer,0,0);
+ if(!full){
+  // N on the rim
+  const q=(R+w/2)/2,nx=cx+sin*q,ny=cy-cos*q,b=w*.052;
+  g.fillStyle='#0a0920';g.beginPath();g.arc(nx,ny,b,0,7);g.fill();
+  g.fillStyle='#fff';g.font='bold '+Math.round(b*1.6)+'px Arial';g.textAlign='center';g.textBaseline='middle';g.fillText('N',nx,ny+b*.1)
+ }
  if(r.shield!=null)itemBlip(r.shield,'#7fd6ff',true,t);
  if(setting('mapCrystals')){
   let k=-1;
@@ -101,14 +106,14 @@ function drawMap(r,t){
  if(setting('mapEnemies'))for(let i=0;i<r.foes.length;i++){
   const e=r.foes[i],dx=(e.x+.5-px)*u,dy=(e.y+.5-py)*u;
   if(!full&&Math.hypot(dx,dy)>R-s*.6)continue;
-  const x=cx+dx,y=cy+dy,k=(t*1.6+i*.33)%1;
+  const x=cx+dx*cos-dy*sin,y=cy+dx*sin+dy*cos,k=(t*1.6+i*.33)%1;
   g.globalAlpha=(1-k)*.8;g.strokeStyle='#ff2d3f';g.lineWidth=s*.35;g.beginPath();g.arc(x,y,s*(.9+k*1.1),0,7);g.stroke();
   g.globalAlpha=1;g.fillStyle='#ff1f38';g.strokeStyle='#05040f';g.lineWidth=s*.4;
   g.beginPath();g.arc(x,y,s*(.88+.1*Math.sin(t*10+i*2)),0,7);g.stroke();g.fill();
   g.fillStyle='#fff';g.beginPath();g.arc(x,y,s*.3,0,7);g.fill()
  }
  // runner, turns smoothly with the model
- g.save();g.translate(cx+(r.p.x+.5-px)*u,cy+(r.p.y+.5-py)*u);g.rotate(Math.PI-(hero?hero.g.rotation.y:face(r.p.d)));
+ g.save();g.translate(cx+(r.p.x+.5-px)*u,cy+(r.p.y+.5-py)*u);g.rotate(turn+Math.PI-(hero?hero.g.rotation.y:face(r.p.d)));
  const a=full?s*1.35:s*1.25;
  g.beginPath();g.moveTo(0,-a*1.15);g.lineTo(a*.85,a*.85);g.lineTo(0,a*.4);g.lineTo(-a*.85,a*.85);g.closePath();
  g.lineJoin='round';g.lineWidth=a*.5;g.strokeStyle='#05040f';g.stroke();g.fillStyle='#fff';g.fill();
