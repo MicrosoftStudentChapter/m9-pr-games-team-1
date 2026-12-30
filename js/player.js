@@ -6,13 +6,13 @@ const heroes=[
 ];
 // playable runners (index in heroes)
 const roster=[1,2,3];
-const corner=.36; // how early or late a turn may be, in tiles
-// 0 right, 1 down, 2 left, 3 up in the maze. remembered until the next opening.
+const corner=.36; // second motion only: how early or late a turn may be, in tiles
+// 0 right, 1 down, 2 left, 3 up in the maze. One turn is remembered until the next opening.
 // Safe to repeat every frame.
 function steer(p,d){
- if(p.wish!=null&&d===p.after){p.then=d;return} // see worldDir()
  if(d===p.wish)return;
- p.then=p.after=null;p.wish=p.moving&&d===p.d?null:d;
+ p.wish=p.moving&&d===p.d?null:d;
+ if(p.stopped&&graph[p.n][d]==null)p.bump=1; // that way is a wall too
  if(p.next!==null&&d===(p.d+2)%4){
   [p.n,p.next]=[p.next,p.n];p.progress=1-p.progress;p.d=d;p.wish=null
  }
@@ -31,43 +31,33 @@ function turnAt(p,n,d){
  else{p.n=n;p.next=graph[n][d];p.progress=Math.max(0,along)}
  p.ox=rx-along*dx;p.oy=ry-along*dy;p.moving=true;took(p,d,n)
 }
-// the turn after this one moves up. turned stops a press right after a turn from turning again on the same tile
+// turned stops a press right after a turn from turning again on the same tile
 function took(p,d,n){
- if(d!==p.d)p.turned=n;
- p.d=d;p.wish=p.then??null;p.then=p.after=null
+ if(d!==p.d){p.turned=n;p.side=[null,0,null,2][(d-p.d+4)%4];p.sinceTurn=0}
+ p.d=d;p.wish=null;p.stopped=false
 }
-// Only one side open at the end of a corridor: that side. At a fork the runner has to choose.
-function bend(n,d){
- if(graph[n][d]!=null)return null;
- const open=[1,3].map(v=>(d+v)%4).filter(v=>graph[n][v]!=null);
- return open.length===1?open[0]:null
-}
-// a queued left stays a left after a bend
-const keepSide=(wish,from,to)=>wish==null?null:(wish+to-from+4)%4;
 function tryCorner(p){
- if(p.next===null)return;
- const d=p.wish,side=d!=null&&d%2!==p.d%2,early=1-p.progress<=corner;
- if(side&&p.progress<=corner&&p.turned!==p.n&&graph[p.n][d]!=null)return turnAt(p,p.n,d);
- if(!early)return;
- if(side&&graph[p.next][d]!=null)return turnAt(p,p.next,d);
- const b=bend(p.next,p.d);
- if(b!=null){const wish=keepSide(d,p.d,b);turnAt(p,p.next,b);p.wish=wish}
+ const d=p.wish;
+ if(p.next===null||d==null||d%2===p.d%2)return;
+ if(p.progress<=corner&&p.turned!==p.n&&graph[p.n][d]!=null)turnAt(p,p.n,d);
+ else if(1-p.progress<=corner&&graph[p.next][d]!=null)turnAt(p,p.next,d)
 }
+// first motion turns exactly on the tile centre, second motion cuts the corner
 function runPlayer(p,dt){
  for(const k of ['active','cool','flash'])p[k]=Math.max(0,p[k]-dt);
+ p.bump=Math.max(0,p.bump-dt*4);p.sinceTurn+=dt;
  let step=dt*heroes[p.type][3]*(p.type===2&&p.active?1.62:1);
  const less=v=>Math.sign(v)*Math.max(0,Math.abs(v)-step);
  p.ox=less(p.ox||0);p.oy=less(p.oy||0);
- tryCorner(p);
+ if(setting('motion')==='second')tryCorner(p);
  while(step>0){
   if(p.next===null){
    const w=p.wish;
    if(w!=null&&graph[p.n][w]!=null){p.moving=true;took(p,w,p.n)}
-   else{
-    if(w!=null&&w%2!==p.d%2&&graph[p.n][p.d]!=null)p.moving=true; // no opening here yet, run on to it
-    const b=bend(p.n,p.d);if(p.moving&&b!=null){p.wish=keepSide(w,p.d,b);p.d=b;p.turned=p.n}
-   }
-   if(!p.moving||graph[p.n][p.d]==null){p.moving=false;break}
+   else if(w!=null&&w%2!==p.d%2&&graph[p.n][p.d]!=null)p.moving=true; // no opening here yet, run on to it
+   if(!p.moving)break;
+   // a wall: stop, bounce and wait for the player
+   if(graph[p.n][p.d]==null){p.moving=false;p.stopped=true;p.bump=1;fx('bump');break}
    p.next=graph[p.n][p.d]
   }
   const part=Math.min(1-p.progress,step);
