@@ -591,6 +591,10 @@ function drawRound(r,t,dt){
  q.lean+=(Math.max(-.32,Math.min(.32,-q.spin*.03))*g-q.lean)*(1-Math.exp(-dt*18));
  q.body.rotation.set(.17*g,s*.09*g,q.lean+Math.sin(t*2)*.02*(1-g));
  q.body.position.y=Math.abs(Math.cos(q.step))*.09*g+Math.sin(t*3)*.012*(1-g);
+ // bounce off a wall: squashed against it and a little back
+ const hit=Math.sin(Math.PI*Math.min(1,p.bump||0));
+ q.body.position.z=-.17*hit;q.body.scale.set(1+.14*hit,1-.1*hit,1-.24*hit);q.body.rotation.x-=.16*hit;
+ if(p.bump>q.bump+.3)puff(p,4,1.4);q.bump=p.bump||0;
  q.legs.forEach((l,i)=>{const k=i?-s:s;l.rotation.x=-k*.95*g;l.position.y=.24+Math.max(0,k)*.05*g});
  q.arms.forEach((l,i)=>{const k=i?-s:s;l.rotation.x=k*1.05*g;l.rotation.z=(i?1:-1)*(.1+.16*g)});
  q.tail.rotation.set(.35*g,Math.sin(t*3)*.35*(1-g)+Math.sin(q.step*.5)*.6*g-q.lean,0);
