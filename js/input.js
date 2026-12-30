@@ -147,7 +147,7 @@ function navPress(){
  const now=document.activeElement;
  if(asking()&&(now.tagName!=='BUTTON'||now.closest('#initials'))){submit();fx('ui');return}
  if(!navItems().includes(now))return navFocus();
- if(now.matches('.card')){start();fx('ui')}else now.click()
+ if(now.matches('.card')){begin();fx('ui')}else now.click()
 }
 function navBack(){
  if(waiting())return;
