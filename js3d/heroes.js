@@ -2,13 +2,13 @@
 // They face +z and are about 1.2 tall, feet at y 0. geo, ball, bake, voxels, mesh and lit are in render3d.js.
 const animals={
  1:{fur:'#ff9838',dark:'#b8480f',pale:'#ffe8cc',suit:'#eefaff',shade:'#7f9fb4',limb:'#eefaff',glow:'#19d8ff',nose:'#ff7f9d'},
- 2:{fur:'#8f4a20',dark:'#54270f',pale:'#fff0da',suit:'#fff2f8',shade:'#a98aa0',limb:'#fff2f8',glow:'#ff3d98',nose:'#221418'},
+ 2:{fur:'#8f4a20',dark:'#6e3414',pale:'#fff0da',suit:'#fff2f8',shade:'#a98aa0',limb:'#fff2f8',glow:'#ff3d98',nose:'#221418'},
  3:{fur:'#f6f5fb',dark:'#1b1824',pale:'#ffffff',suit:'#f1eefb',shade:'#332a4c',limb:'#211d2e',glow:'#a673ff',nose:'#1b1824'}
 };
 function heroParts(type){
  const a=animals[type],B=geo,u=.05,e=.08,f=.26,cells=(list,x,y,z)=>[voxels(list,u),1,1,1,x,y,z,null];
  // head, 9 x 7 x 8 cells. z>0 is the face, z<0 is what the camera sees
- const head=blob(4,3,3.5,(x,y,z)=>{
+ const head=blob(type===3?4.5:4,3,3.5,(x,y,z)=>{
   const w=Math.abs(x);
   if(type===1)return [z>1&&y<0&&w<3?a.pale:z<1&&y>-2&&(w===0||w===2)||y>1&&w<3&&w!==1||w>3&&y===0?a.dark:a.fur,f];
   if(type===2)return [w<1&&y>-3||y<-1||z>2&&w<2?a.pale:a.fur,f];
@@ -48,7 +48,8 @@ function heroParts(type){
    [2,3,3,3,3,3,2].forEach((w,y)=>{for(let z=-w/2;z<=w/2;z++)for(const x of [0,1])list.push([s*x,-y,z,a.dark,.22])});
    return bake([[voxels(list,u),1,1,1,0,0,0,null]])
   }
-  return bake([[voxels(blob(2,2,1,()=>['#2c2739',.3]),u),1,1,1,0,0,0,null],[B,.11,.1,.02,0,-.01,.075,'#4a4260',.2]])
+  // black, with a thin edge that shows in front of dark walls
+  return bake([[voxels(blob(2,2,1,(x,y)=>x*x+y*y>3?['#4b4365',.45]:['#1d1a27',.2]),u),1,1,1,0,0,0,null],[B,.11,.1,.02,0,-.01,.075,'#4a4260',.2]])
  });
  // tail in pieces, each one hangs on the one before
  const seg=(...c)=>bake(c.map(([w,h,y,color])=>[B,w,h,w,0,y,0,color,.32]));
@@ -63,7 +64,7 @@ function heroBuild(type,material,glassMaterial){
  mesh(body,G.body,material);
  const at=(parent,geometry,x,y,z)=>{const m=mesh(parent,geometry,material);m.position.set(x,y,z);return m};
  const legs=[-.11,.11].map(x=>at(body,G.leg,x,.24,0)),arms=[-.27,.27].map(x=>at(body,G.arm,x,.5,0));
- const ears=[-1,1].map((s,i)=>at(body,G.ears[i],...(type===1?[s*.135,.935,-.02]:type===2?[s*.215,.95,-.01]:[s*.18,.975,-.02])));
+ const ears=[-1,1].map((s,i)=>at(body,G.ears[i],...(type===1?[s*.135,.935,-.02]:type===2?[s*.215,.95,-.01]:[s*.2,1.0,-.02])));
  const tail=at(body,G.tail[0],0,type===3?.29:.25,type===3?-.19:-.2),tails=[tail];
  G.tail.slice(1).forEach((p,i)=>tails.push(at(tails[i],p,0,type===1?.2:.17,0)));
  const glass=mesh(body,ball,glassMaterial,false);glass.scale.set(.7,.62,.66);glass.position.y=.79;
@@ -73,25 +74,25 @@ function heroBuild(type,material,glassMaterial){
 function heroModel(type){
  return heroBuild(type,lit({vertexColors:true}),new THREE.MeshPhongMaterial({color:'#9fc8ff',specular:'#ffffff',shininess:90,transparent:true,opacity:.14,depthWrite:false}))
 }
-// Ears and tail. Call it each frame after the body has moved. t is seconds, run is 0 (standing) to 1 (running).
+// Ears and tail. Call it each frame after the body has moved. r is the round (not needed for a picture), t is seconds.
 // All speeds are even numbers, so the pictures on the cards can loop.
-function heroMotion(q,t,run){
- const side=Math.max(-.7,Math.min(.7,q.spin*.05)),s=q.step,still=1-run,[l,r]=q.ears;
+function heroMotion(q,r,t,dt){
+ const run=q.gait,side=Math.max(-.7,Math.min(.7,q.spin*.05)),s=q.step,still=1-run,[le,ri]=q.ears;
  if(q.type===1){
   // a wave runs down the long tail, it swings out in turns
   const w=k=>Math.sin(t*2-k)*.34*still+Math.sin(s*.5-k)*.42*run;
   q.tails.forEach((m,i)=>m.rotation.set([-.95-.25*run,.55-.1*run,.45][i],0,w(i*.9)-side*.5));
   const flick=Math.max(0,Math.sin(t*2)-.93)*4*Math.sin(t*30);
-  l.rotation.set(-.12-.22*run,0,.12+flick+side*.2);r.rotation.set(-.12-.22*run,0,-.12+side*.2)
+  le.rotation.set(-.12-.22*run,0,.12+flick+side*.2);ri.rotation.set(-.12-.22*run,0,-.12+side*.2)
  }else if(q.type===2){
   // always happy
   const w=Math.sin(t*14)*(.45+.2*run);
   q.tails.forEach((m,i)=>m.rotation.set(i?.45:-.65-.15*run,0,(i?.6:1)*w-side*.4));
   const flap=run*(.42+.3*Math.sin(s*2))+still*(.1+.05*Math.sin(t*4));
-  l.rotation.set(-.25*run,0,-flap+Math.min(0,side)*.6);r.rotation.set(-.25*run,0,flap+Math.max(0,side)*.6)
+  le.rotation.set(-.25*run,0,-flap+Math.min(0,side)*.6);ri.rotation.set(-.25*run,0,flap+Math.max(0,side)*.6)
  }else{
   q.tail.rotation.set(0,0,Math.sin(t*6)*.25*still+Math.sin(s)*.3*run);
-  const k=.06*Math.sin(t*4)*still+.12*Math.sin(s*2)*run;l.rotation.set(-.1*run,0,.05+k);r.rotation.set(-.1*run,0,-.05-k)
+  const k=.06*Math.sin(t*4)*still+.12*Math.sin(s*2)*run;le.rotation.set(-.1*run,0,.05+k);ri.rotation.set(-.1*run,0,-.05-k)
  }
 }
 
@@ -122,7 +123,7 @@ function filmFrame(type,i){
  q.g.rotation.y=.2+Math.sin(t*2)*.5;q.body.position.y=Math.abs(Math.sin(t*4))*.035;q.body.rotation.z=Math.sin(t*4)*.03;
  q.arms.forEach((l,k)=>l.rotation.set(Math.sin(t*4+k*3)*.15,0,(k?1:-1)*.16));
  if(type===1)q.arms[0].rotation.set(0,0,-2.5+Math.sin(t*8)*.25); // the cat waves
- heroMotion(q,t,0);
+ heroMotion(q,null,t,0);
  const before=renderer.getRenderTarget(),clear=renderer.getClearAlpha();
  s.scene.add(q.g);renderer.setRenderTarget(s.target);renderer.setClearAlpha(0);renderer.clear();renderer.render(s.scene,s.camera);
  renderer.readRenderTargetPixels(s.target,0,0,filmSize,filmSize,s.bytes);
