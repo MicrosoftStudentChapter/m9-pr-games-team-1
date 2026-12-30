@@ -22,7 +22,7 @@ canvas.addEventListener('webglcontextrestored',()=>{warnScreen('');dirty=true});
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 const scene=new THREE.Scene();scene.background=new THREE.Color('#0b2f30');scene.fog=new THREE.Fog('#0b2f30',10,36);
-const camera=new THREE.PerspectiveCamera(62,1,.1,130);
+const camera=new THREE.PerspectiveCamera(80,1,.1,220);
 const sky=new THREE.HemisphereLight('#dfe6ff','#4a3f66',1.5);scene.add(sky);
 const sun=new THREE.DirectionalLight('#fff0d6',2.6);sun.position.set(4,17,1);sun.target.position.set(12,0,8);scene.add(sun,sun.target);
 Object.assign(sun.shadow.camera,{left:-17,right:17,top:14,bottom:-14,near:1,far:34});
@@ -37,7 +37,7 @@ const scenery=[];
 const spillData=new Uint8Array(W*H*4),spill=new THREE.DataTexture(spillData,W,H);
 const shared={
  spill:{value:spill},foes:{value:[0,1,2].map(()=>new THREE.Vector3())},aura:{value:0},
- clock:{value:0},high:{value:1},thick:{value:0},mist:{value:new THREE.Vector2(10,36)},focus:{value:new THREE.Vector2(12,8)}
+ clock:{value:0},high:{value:1},thick:{value:0},mist:{value:new THREE.Vector2(10,36)},focus:{value:new THREE.Vector2(12,8)},peek:{value:0}
 };
 const reachTiles=7.5,cost=new Float32Array(W*H),queue=new Int16Array(W*H*2);
 function flood(e,channel){
@@ -63,7 +63,7 @@ function castAura(r,t){
 }
 
 // shared shader patch: red light, wall shading, fog
-// kind: 'tile' for the maze, 'sky' for things outside the station, 'clear' for pickups (little fog), '' for the rest.
+// kind: 'tile' for the maze, 'sky' for things outside the station, 'clear' for pickups (little fog), 'cut' for the wall strips, '' for the rest.
 const vertexTop=`#include <common>
 varying vec3 vW,vN;varying float vEmit;attribute float emit;`;
 const vertexEnd=`#include <fog_vertex>
@@ -74,7 +74,16 @@ a=instanceMatrix*a;b=mat3(instanceMatrix)*b;
 vW=(modelMatrix*a).xyz;vN=normalize(mat3(modelMatrix)*b);vEmit=emit;}`;
 const pieceTop=`#include <common>
 varying vec3 vW,vN;varying float vEmit;
-uniform sampler2D spill;uniform vec3 foes[3];uniform float aura,clock,high,thick;uniform vec2 mist,focus;`;
+uniform sampler2D spill;uniform vec3 foes[3];uniform float aura,clock,high,thick;uniform vec2 mist,focus;uniform float peek;`;
+// walls between the camera and the runner dissolve, so the runner is never hidden
+const pieceCut=`
+#if defined(TILE)||defined(CUT)
+if(peek>0.&&vW.y>.05){vec3 to=vec3(focus.x,.55,focus.y)-cameraPosition;float len=length(to);to/=len;
+vec3 q=vW-cameraPosition;float along=dot(q,to);vec2 side=normalize(vec2(-to.z,to.x));
+vec3 off=q-to*along;float a=dot(off.xz,side),b=length(off-vec3(side.x,0.,side.y)*a);
+float hole=smoothstep(1.,.7,a*a/.23+b*b/.6)*smoothstep(len-.1,len-.45,along)*peek;
+if(hole>fract(dot(floor(gl_FragCoord.xy/2.),vec2(.754877,.569840))))discard;}
+#endif`;
 const pieceLight=`
 float open=1.;vec3 reach=vec3(0.);
 #ifdef TILE
@@ -93,7 +102,7 @@ float heat=0.,core=0.;
 if(aura>0.)for(int i=0;i<3;i++){
  float r=i==0?reach.x:i==1?reach.y:reach.z;if(r<.004)continue;
  vec3 l=vec3(foes[i].x,.6,foes[i].z)-vW;float d=length(l.xz),side=.3+.9*max(dot(vN,normalize(l)),0.);
- float pool=1.7*exp(-d*d*1.5),wide=.95*exp(-d*.24);
+ float pool=1.7*exp(-d*d*1.5),wide=1.15*exp(-d*.24);
 #ifdef TILE
  if(vN.y>.5)side=vW.y>.5?.13:1.;
 #else
@@ -105,7 +114,7 @@ vec3 torch=vec3(1.,.012,.02)*heat+vec3(.7,.03,.02)*core;
 #ifdef TILE
 // dark corners
 if(vN.y>.5&&vW.y<.3)outgoingLight*=mix(.42,1.,smoothstep(.45,.95,open));
-else if(vN.y<.5)outgoingLight*=mix(.45,1.,smoothstep(0.,.45,vW.y));
+else if(vN.y<.5)outgoingLight*=mix(.45,1.,smoothstep(0.,.75,vW.y));
 else outgoingLight*=.5; // wall tops stay calm so the corridors stand out
 #endif
 outgoingLight+=diffuseColor.rgb*vEmit;
@@ -118,7 +127,7 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,.1+thick*.6);
 float puff=high>.5?sin(vW.x*1.3+clock*.5+sin(vW.z*.9-clock*.3)*1.7)*sin(vW.z*1.1-clock*.4+sin(vW.x*.7)*1.3):0.;
 // fog closes in around the runner, not around the camera
 float away=distance(vW.xz,focus),f=smoothstep(mist.x,mist.y,away+puff*thick*.8)*.93;
-f=max(f,thick*.3*(.55+.45*puff)*smoothstep(1.1,0.,vW.y)*smoothstep(1.5,4.,away));
+f=max(f,thick*.3*(.55+.45*puff)*smoothstep(1.3,0.,vW.y)*smoothstep(1.5,4.,away));
 #ifdef CLEAR
 f*=.35;
 #endif
@@ -139,7 +148,7 @@ vMapUv=(uv*.98+.01+cell)*.5;
 #ifdef USE_EMISSIVEMAP
 vEmissiveMapUv=vMapUv;
 #endif`);
-  s.fragmentShader=s.fragmentShader.replace('#include <common>',pieceTop).replace('#include <opaque_fragment>',pieceLight).replace('#include <fog_fragment>',pieceFog)
+  s.fragmentShader=s.fragmentShader.replace('#include <common>',pieceTop).replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>'+pieceCut).replace('#include <opaque_fragment>',pieceLight).replace('#include <fog_fragment>',pieceFog)
  };
  m.customProgramCacheKey=()=>kind+!!options.map;
  return m
@@ -229,7 +238,7 @@ const sheet=()=>{
 };
 const wallMap=sheet(),wallGlow=sheet(),capMap=sheet(),floorMap=sheet(),floorGlow=sheet();
 const wallMat=lit({map:wallMap,emissiveMap:wallGlow,emissive:'#ffffff'},'tile'),capMat=lit({map:capMap},'tile'),floorMat=lit({map:floorMap,emissiveMap:floorGlow,emissive:'#ffffff'},'tile');
-const trimMat=lit({color:'#000000',emissive:'#ffffff'});
+const trimMat=lit({color:'#000000',emissive:'#ffffff'},'cut');
 function panels(map,glowMap,base,flecks,draw){
  const g=map.image.getContext('2d'),l=glowMap?.image.getContext('2d');
  g.fillStyle=base;g.fillRect(0,0,64,64);if(l){l.fillStyle='#000';l.fillRect(0,0,64,64)}
@@ -297,24 +306,25 @@ function buildMaze(){
   const n=id(x,y),free=paths.has(n);
   for(let i=0;i<3;i++)spillData[n*4+i]=0;spillData[n*4+3]=free?255:0;
   if(free){put(floorMesh,x,-.1,y,1,.2,1);continue}
-  // low walls, so nobody disappears behind one
-  const top=!x||!y||x===W-1||y===H-1?.6:.55;
-  put(wallMesh,x,top/2,y,1,top,1);put(capMesh,x,top+.04,y,1,.08,1);
+  const top=!x||!y||x===W-1||y===H-1?1.4:1;
+  put(wallMesh,x,top/2,y,1,top,1);put(capMesh,x,top+.05,y,1,.1,1);
   // light strips along corridors
   dirs.forEach(([dx,dy])=>{
    if(x+dx<0||y+dy<0||x+dx>=W||y+dy>=H||!paths.has(id(x+dx,y+dy)))return;
    put(trimMesh,x+dx*.5,top+.01,y+dy*.5,dx?.035:1,.035,dy?.035:1);
-   if((x*5+y*11+dx)%9===0)put(trimMesh,x+dx*.52,.34,y+dy*.52,dx?.06:.12,.2,dy?.06:.12)
+   if((x*5+y*11+dx)%9===0)put(trimMesh,x+dx*.52,.62,y+dy*.52,dx?.06:.12,.26,dy?.06:.12)
   })
  }
  for(const m of [floorMesh,wallMesh,capMesh,trimMesh])m.instanceMatrix.needsUpdate=true;
  spill.needsUpdate=true
 }
 // launch pads: gold = start, teal = crystals
-[[0,'#ffcc45'],[24,'#4dffe3']].map(([x,c])=>mesh(maze,bake([
- [geo,.8,.3,.8,x,.9,16,'#3a3d4e'],[geo,.6,.3,.6,x,1.15,16,'#565b70'],[geo,.84,.06,.84,x,1.02,16,c,.8],[geo,.32,.32,.32,x,1.4,16,c,1.6],
- [geo,.1,.5,.1,x-.3,1.35,16-.3,'#8b90a8'],[geo,.1,.5,.1,x+.3,1.35,16-.3,'#8b90a8']
-])));
+const pads=[[0,'#ffcc45'],[24,'#4dffe3']].map(([x,c])=>{
+ const m=mesh(maze,bake([
+  [geo,.8,.3,.8,0,.1,0,'#3a3d4e'],[geo,.6,.3,.6,0,.35,0,'#565b70'],[geo,.84,.06,.84,0,.22,0,c,.8],[geo,.32,.32,.32,0,.6,0,c,1.6],
+  [geo,.1,.5,.1,-.3,.55,-.3,'#8b90a8'],[geo,.1,.5,.1,.3,.55,-.3,'#8b90a8']
+ ]));m.position.set(x,1.5,16);return m
+});
 
 // the cat in a space suit
 function runner(type){
@@ -406,30 +416,41 @@ const shieldArt=['wwwwwwwww','wbbbibbbw','wbbbibbbw','wbiiiiibw','wbbbibbbw','wb
 const shieldGeo=voxels(shieldArt.flatMap((row,j)=>[...row].flatMap((s,i)=>s==='.'?[]:
  (s==='b'?[0]:[-1,0,1]).map(z=>[i-4,4.5-j,z,{w:'#f2fbff',b:'#4aa8ff',i:'#ffffff'}[s],{w:.8,b:.55,i:1.1}[s]]))),.066);
 const bubble=opacity=>new THREE.ShaderMaterial({
- transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{power:{value:opacity},clock:shared.clock,mist:shared.mist,focus:shared.focus},
+ transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{power:{value:opacity},gone:{value:0},clock:shared.clock,mist:shared.mist,focus:shared.focus},
  vertexShader:'varying vec3 n,e,p;varying float far;uniform vec2 focus;void main(){far=distance(modelMatrix[3].xz,focus);vec4 m=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);e=-m.xyz;p=position;gl_Position=projectionMatrix*m;}',
- fragmentShader:`varying vec3 n,e,p;varying float far;uniform float power,clock;uniform vec2 mist;
-void main(){float rim=pow(1.-abs(dot(normalize(n),normalize(e))),2.2);vec3 c=fract(p*7.);
+ fragmentShader:`varying vec3 n,e,p;varying float far;uniform float power,clock,gone;uniform vec2 mist;
+void main(){
+// gone 0..1 lets the bubble fall apart into small squares, from the bottom up
+if(gone>0.){vec3 k=floor(p*13.);float h=fract(sin(dot(k,vec3(12.9,78.2,37.7)))*437.58);if(h*.65+(p.y+.5)*.35<gone)discard;}
+float rim=pow(1.-abs(dot(normalize(n),normalize(e))),2.2);vec3 c=fract(p*7.);
 float grid=step(.88,max(c.x,max(c.y,c.z))),wave=smoothstep(.12,0.,abs(fract(p.y*.9-clock*.5)-.5));
 gl_FragColor=vec4(vec3(.62,.87,1.),power*(rim*1.1+.05+grid*.1+wave*.12)*(1.-.4*smoothstep(mist.x,mist.y,far)));}`});
 const shieldItem=pickup(shieldGeo,1.3,3.2);
 for(const m of shieldItem.mats)m.color.set('#bfe8ff');
 const shieldShell=mesh(shieldItem.g,ball,bubble(.8),false);shieldShell.scale.setScalar(1.05);
 const ward=mesh(scene,ball,bubble(.7),false);ward.visible=false;
-let held=false,wardBreak=0;
+const shieldTime=10; // seconds
+let held=false,wardBreak=0,wardFade=0;
 function drawShield(r,t,dt){
  const p=r.p,on=r.shield!=null,s=shieldItem;s.g.visible=on;
  if(on){
   const [x,y]=point(r.shield),up=.75+Math.sin(t*2.2)*.08;
-  s.g.position.set(x,up,y);s.m.rotation.set(-.6,Math.sin(t*1.4)*.7,0);s.base.position.y=.05-up;s.base.scale.setScalar(1.25+.12*Math.sin(t*3));s.beam.position.y=.3
+  s.g.position.set(x,up,y);s.m.rotation.set(-.2,yaw+Math.PI+Math.sin(t*1.4)*.7,0,'YXZ');s.base.position.y=.05-up;s.base.scale.setScalar(1.25+.12*Math.sin(t*3));s.beam.position.y=.3
  }
- if(held&&!p.shield&&p.safe>0){wardBreak=1;if(!(r.blast?.life>.3))shatter(r,p.x,p.y,'#c9efff')}
- held=!!p.shield;if(state!=='PAUSED')wardBreak=Math.max(0,wardBreak-dt*2.6);
- ward.visible=held||wardBreak>0;
- if(ward.visible){
-  ward.position.set(p.x,.62,p.y);ward.scale.setScalar(held?1.36+.03*Math.sin(t*4):1.36+(1-wardBreak)*1.3);
-  ward.material.uniforms.power.value=held?.7:wardBreak*2
- }
+ // a hit breaks it with a bang, the end of its time dissolves it
+ if(held&&!p.shield){if(p.safe>0){wardBreak=1;if(!(r.blast?.life>.3))shatter(r,p.x,p.y,'#c9efff')}else wardFade=1}
+ held=!!p.shield;wardBreak=Math.max(0,wardBreak-dt*2.6);wardFade=held?0:Math.max(0,wardFade-dt*1.3);
+ const u=ward.material.uniforms;ward.visible=held||wardBreak>0||wardFade>0;u.gone.value=0;
+ if(!ward.visible)return;
+ ward.position.set(p.x,.62,p.y);
+ if(held){
+  const left=Math.max(0,Math.min(shieldTime,p.shieldLeft??shieldTime)),age=shieldTime-left,end=Math.max(0,3-left);
+  // thinner with time, then pulses faster and faster in the last 3 seconds
+  const beat=.5+.5*Math.cos(6.283*(1.1*end+.5*end*end)),fresh=Math.exp(-age*4);
+  u.power.value=(.42+.48*left/shieldTime+.6*fresh)*(1+Math.min(1,end*2)*(1.45*beat-.75));
+  ward.scale.setScalar(1.36+.03*Math.sin(t*4)+.35*fresh*(p.shieldLeft==null?0:1)+(end?.05*beat:0))
+ }else if(wardBreak>0){u.power.value=wardBreak*2;ward.scale.setScalar(1.36+(1-wardBreak)*1.3)}
+ else{const k=1-wardFade;u.power.value=.6*(1-k*.6);u.gone.value=Math.max(.001,k);ward.position.y+=k*.22;ward.scale.setScalar(1.36-.08*k)}
 }
 
 const actors=new THREE.Group();scene.add(actors);
@@ -441,7 +462,7 @@ const ghost=mesh(scene,geo,lit({vertexColors:true,transparent:true}),false);ghos
 function newActors(r){
  for(const k in heroModels)heroModels[k].g.visible=false;
  hero=heroModels[r.p.type];hero.g.visible=true;
- hero.g.rotation.y=face(r.p.d);hero.spin=hero.gait=hero.lean=0;held=false;wardBreak=0;
+ hero.g.rotation.y=face(r.p.d);hero.spin=hero.gait=hero.lean=0;held=false;wardBreak=wardFade=0;
  r.foes.forEach((e,i)=>{const f=foes[i];f.g.position.set(e.x,0,e.y);f.body.rotation.y=face(e.d);f.spin=0});
  for(const q of puffs)q.life=0
 }
@@ -499,20 +520,13 @@ function drawDust(dt){
 
 // size, fov, quality. redraws once if paused
 let w,h,dirty=true;
-// Camera lens. The field of view setting is how many tiles fit across the screen.
-const pitch=.71,slope=.88; // camera tilt, and the angle at which it sees the runner
-const spans={normal:12,wide:15,ultra:18},tallSpans={normal:8.5,wide:10,ultra:12.5};
-let span=15,reach=10,wideReach=30;
+const views={normal:68,wide:80,ultra:92},tallViews={normal:82,wide:92,ultra:100};
 function resize(){
  w=innerWidth;h=innerHeight;const high=setting('quality')!=='low';
  renderer.setPixelRatio(high?Math.min(devicePixelRatio,2):Math.min(devicePixelRatio,1)*.75);
  renderer.setSize(w,h,false);
  canvas.style.width=w+'px';canvas.style.height=h+'px';
- camera.aspect=w/h;camera.updateProjectionMatrix();
- const v=Math.tan(camera.fov*Math.PI/360)*2,tall=w<h;
- span=(tall?tallSpans:spans)[setting('fov')]||(tall?10:15);
- // distance to the runner, and to the middle of the maze when all of it is shown
- reach=Math.max(span/(v*camera.aspect),7)/Math.cos(slope-pitch);wideReach=Math.max(28/(v*camera.aspect),20/v);
+ camera.aspect=w/h;camera.fov=(w<h?tallViews:views)[setting('fov')]||(w<h?92:80);camera.updateProjectionMatrix();
  shared.high.value=high?1:0;
  if(sun.castShadow!==high){sun.castShadow=high;if(!high){sun.shadow.map?.dispose();sun.shadow.map=null}}
  dirty=true
@@ -542,8 +556,7 @@ function updateParticles(r,dt){
  for(const p of r.particles){p.x+=dt*p.vx;p.y+=dt*p.vy;p.z=Math.max(.05,p.z+dt*p.vz);p.vz-=dt*7}
 }
 const face=d=>Math.atan2(dirs[d][0],dirs[d][1]);
-const yaw=Math.PI; // the camera always looks north, so up on the screen is -z
-let last=0;
+let yaw=Math.PI,last=0; // yaw is the camera heading, Math.PI looks north (-z)
 const smooth=k=>(k=Math.max(0,Math.min(1,k)),k*k*k*(k*(k*6-15)+10));
 // Turns quickly without a jerk. o keeps the turning speed in o.spin.
 function turnTo(o,from,to,speed,dt){
@@ -553,9 +566,9 @@ function turnTo(o,from,to,speed,dt){
 
 function placeGem(slot,x,height,z,k,t){
  slot.g.visible=true;slot.g.position.set(x,height,z);slot.m.geometry=gemModels[k];
- // leans back to face the camera, swings a little
- slot.m.rotation.set(-.6,Math.sin(t*1.8+x)*.6,0);
- slot.base.position.y=.045-height;slot.m.scale.setScalar(1.6);slot.beam.position.y=.3; // the beam starts above the crystal
+ // faces the camera and swings a little
+ slot.m.rotation.set(-.2,yaw+Math.PI+Math.sin(t*1.8+x)*.75,0,'YXZ');
+ slot.base.position.y=.045-height;slot.m.scale.setScalar(1.3);slot.beam.position.y=.3; // the beam starts above the crystal
  for(const m of slot.mats)m.color.set(crystals[k][3]);
  // far away the light gets wider, brighter and whiter, so it can be found from anywhere
  const f=Math.min(1,Math.hypot(x-shared.focus.value.x,z-shared.focus.value.y)/14),beat=.5+.5*Math.sin(t*4);
@@ -583,8 +596,8 @@ function drawRound(r,t,dt){
  if(m.transparent!==phased){m.transparent=phased;m.needsUpdate=true}
  m.opacity=phased?.58:1;
  hero.g.visible=!(p.safe>0&&state==='PLAYING'&&Math.sin(r.time*32)<-.1);
- hero.g.scale.setScalar(1.12*(state==='LOST'?1-smooth(r.end*1.5)*.99:1+p.flash*.6));
- const drop=1.1-q.body.position.y*1.8;shade.count=0;put(shade,p.x,.02,p.y+.04,drop,1,drop);
+ hero.g.scale.setScalar(state==='LOST'?1-smooth(r.end*1.5)*.99:1+p.flash*.6);
+ const drop=1.05-q.body.position.y*1.8;shade.count=0;put(shade,p.x,.02,p.y+.04,drop,1,drop);
  const aura=setting('aura');
  r.foes.forEach((e,i)=>{
   const f=foes[i],o=f.g.position,b=f.body,pulse=Math.sin(t*9+i*2)*Math.sin(t*5.3+i),k=1-Math.exp(-dt*28);
@@ -607,52 +620,57 @@ function drawRound(r,t,dt){
  for(const g of r.gems){const [x,y]=point(g);placeGem(prize,x,.7+Math.sin(t*3+x)*.09,y,[...r.used].indexOf(g),t);prize.beam.visible=prize.base.visible=true}
  for(const f of r.flights){
   const [x,y]=point(f.n),v=Math.min(1,f.age/.72);
-  placeGem(prize,24+(x-24)*v,1.5+(.65-1.5)*v+Math.sin(Math.PI*v)*3,16+(y-16)*v,[...r.used].indexOf(f.n),t);prize.beam.visible=true;prize.base.visible=false
+  placeGem(prize,24+(x-24)*v,2.1+(.65-2.1)*v+Math.sin(Math.PI*v)*3,16+(y-16)*v,[...r.used].indexOf(f.n),t);prize.beam.visible=true;prize.base.visible=false
  }
  drawShield(r,t,dt)
 }
-// The camera slides after the runner. Inside the slack it stays still, and it stops near the maze edges.
-const rig={x:12,z:8,vx:0,vz:0,tx:12,tz:8},slackX=.7,slackZ=.35;
-const within=(v,lo,hi)=>lo>hi?(lo+hi)/2:Math.max(lo,Math.min(hi,v));
-function slide(p,dt,snap){
- const side=span/2-3.2;
- rig.tx=within(within(rig.tx,p.x-slackX,p.x+slackX),side,W-1-side);
- rig.tz=within(within(rig.tz,p.y-slackZ,p.y+slackZ),2.5,H-2.5);
- if(snap){rig.x=rig.tx;rig.z=rig.tz;rig.vx=rig.vz=0;return}
- for(const [k,v,to,speed] of [['x','vx',rig.tx,6.5],['z','vz',rig.tz,11]]){
-  // damped spring, gives the same path at any frame rate
-  const c=rig[k]-to,e=Math.exp(-speed*dt),j=(rig[v]+speed*c)*dt;
-  rig[k]=to+(c+j)*e;rig[v]=(rig[v]-speed*j)*e
+// The camera hangs behind the runner and swings round with a damped spring, so a turn starts and stops softly.
+// goal only changes when the runner's direction does. Cutting a corner does not move it.
+const swing={at:Math.PI,spin:0,goal:Math.PI,soft:Math.PI,d:-1};
+const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+function follow(p,dt,snap){
+ const s=swing;
+ if(snap){s.d=p.d;s.at=s.goal=s.soft=Math.PI+wrap(face(p.d)-Math.PI);s.spin=0;return}
+ // shortest way round, but keep going if it is already swinging that way
+ if(p.d!==s.d){s.d=p.d;const lead=s.at+s.spin*.12;s.goal=lead+wrap(face(p.d)-lead)}
+ // small steps give the same swing at any frame rate. a long way round has a top speed
+ for(let left=dt;left>1e-6;){
+  const h=Math.min(left,1/240);left-=h;s.soft+=(s.goal-s.soft)*26*h;
+  s.spin+=(-144*Math.max(-1.1,Math.min(1.1,s.at-s.soft))-24*s.spin)*h;s.at+=s.spin*h
  }
 }
-// Poses: where the last shot ended, the whole maze, play view, menu view.
-const pose=()=>({at:new THREE.Vector3(),turn:new THREE.Quaternion()}),shotFrom=pose(),shotWide=pose(),shotPlay=pose(),shotMenu=pose(),shotFade=pose();
-const north=new THREE.Vector3(1,0,0),poser=new THREE.PerspectiveCamera();
-shotWide.turn.setFromAxisAngle(north,-1.08);shotPlay.turn.setFromAxisAngle(north,-pitch);
+// A shot: the point looked at, how far ahead of it, distance, tilt and heading.
+const shotKeys=['x','y','z','ahead','away','tilt','turn'],newShot=o=>({x:12,y:0,z:8,ahead:0,away:20,tilt:.5,turn:Math.PI,...o});
+const shotMenu=newShot({y:3.2,tilt:.26}),shotWide=newShot({away:22.7,tilt:.848}),shotFrom=newShot(),shotNow=newShot();
+// same place as in version 1: 2.5 behind the runner, 3.45 up, looking 2.3 ahead at height .75
+const shotPlay=newShot({y:.75,ahead:2.3,away:Math.hypot(4.8,2.7),tilt:Math.atan2(2.7,4.8)});
+function blendShots(a,b,k){for(const i of shotKeys)shotNow[i]=a[i]+(b[i]-a[i])*k}
 let shot,shotTime=9,quake=0;
-function blendShots(a,b,k){camera.position.lerpVectors(a.at,b.at,k);camera.quaternion.slerpQuaternions(a.turn,b.turn,k)}
 function aimCamera(r,playing,t,dt){
- const now=playing?r:null;
+ const now=playing?r:null,n=shotNow;
  if(now!==shot){
   // start from the current picture, and wait until cut() in js/ui.js has faded
-  shotTime=shot===undefined?9:-.25;shot=now;shotFrom.at.copy(camera.position);shotFrom.turn.copy(camera.quaternion);
-  if(playing)slide(r.p,0,true)
+  shotTime=shot===undefined?9:-.25;shot=now;Object.assign(shotFrom,n);shotFrom.turn=Math.PI+wrap(n.turn-Math.PI);
+  if(playing)follow(r.p,0,true)
  }
  shotTime+=dt;
- if(!playing){
-  const a=Math.sin(t*.1)*.5,far=w<h?1.7:1.35;poser.position.set(12+Math.sin(a)*21*far,9.5*far,8+Math.cos(a)*19*far);poser.lookAt(12,3.4*far,8);
-  shotMenu.at.copy(poser.position);shotMenu.turn.copy(poser.quaternion);blendShots(shotFrom,shotMenu,smooth(shotTime/2.2));return
+ const tall=w<h?1.5:1;
+ if(playing){
+  follow(r.p,dt);shotPlay.x=r.p.x;shotPlay.z=r.p.y;shotPlay.turn=swing.at;shotWide.away=22.7*tall;
+  const near=smooth((2.2-r.ready)/2.1);
+  if(near<1){blendShots(shotFrom,shotWide,smooth(shotTime/1.15));blendShots(n,shotPlay,near)}else Object.assign(n,shotPlay);
+  shared.peek.value=near
+ }else{
+  // Saturn stays beside the logo
+  const a=Math.sin(t*.1)*.5;shotMenu.turn=Math.PI+(w<h?a:a*.5-.32);shotMenu.away=20.7*tall;blendShots(shotFrom,shotMenu,smooth(shotTime/2.2));
+  shared.peek.value=Math.max(0,shared.peek.value-dt*3)
  }
- slide(r.p,dt);
- shotPlay.at.set(rig.x,reach*Math.sin(slope),rig.z+reach*Math.cos(slope));
- const near=smooth((2.2-r.ready)/2.1);
- if(near<1){
-  shotWide.at.set(12,wideReach*Math.sin(1.08),8.2+wideReach*Math.cos(1.08));
-  blendShots(shotFrom,shotWide,smooth(shotTime/1.15));shotFade.at.copy(camera.position);shotFade.turn.copy(camera.quaternion);
-  blendShots(shotFade,shotPlay,near)
- }else{camera.position.copy(shotPlay.at);camera.quaternion.copy(shotPlay.turn)}
+ yaw=n.turn;
+ const sx=Math.sin(yaw),sz=Math.cos(yaw),flat=n.away*Math.cos(n.tilt);
+ camera.position.set(n.x+sx*(n.ahead-flat),n.y+n.away*Math.sin(n.tilt),n.z+sz*(n.ahead-flat));
+ camera.rotation.set(-n.tilt,yaw+Math.PI,0,'YXZ');
  // the shake eases in and only moves the camera, it never turns it
- quake+=((setting('shake')?r.shake:0)-quake)*(1-Math.exp(-dt*14));
+ quake+=((playing&&setting('shake')?r.shake:0)-quake)*(1-Math.exp(-dt*14));
  if(quake>.002){camera.position.x+=Math.sin(t*31)*quake*.22;camera.position.y+=Math.cos(t*37)*quake*.16}
 }
 // more fog per crystal, gone at 9
@@ -720,6 +738,8 @@ function render(t){
  glow+=((playing?3:0)-glow)*(1-Math.exp(-dt*4));lamp.intensity=glow;shared.clock.value=clock;
  castAura(r,clock);fogUp(r,playing,dt,paused);
  trimMat.emissiveIntensity=.75+.08*Math.sin(clock*2);
+ // a launch pad shrinks when the camera gets close to it
+ for(const m of pads)m.scale.setScalar(Math.max(.001,smooth((Math.hypot(camera.position.x-m.position.x,camera.position.z-m.position.z)-2.2)/1.6)));
  camera.updateMatrixWorld();
  for(const s of scenery)s.frame?.(clock,paused?0:dt,r,thick);
  renderer.render(scene,camera);dirty=false
