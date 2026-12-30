@@ -14,9 +14,16 @@ function placeShield(r,costs,gem,clear){
  const pool=clear.filter(n=>gem[n]>=4),fair=pool.filter(n=>costs[n]<=16);
  r.shield=sample(fair.length?fair:pool);burst(r,...point(r.shield),'#8fd8ff',8)
 }
+const shieldSeconds=10; // seconds it lasts once picked up
+function wearShield(p,dt){
+ if(!p.shieldLeft)return;
+ const left=p.shieldLeft-dt;
+ if(left<1e-9){p.shieldLeft=0;p.shield=false;fx('shieldend')}
+ else{if(left<3&&Math.ceil(left)<Math.ceil(p.shieldLeft))fx('shieldtick');p.shieldLeft=left}
+}
 function takeShield(r){
  if(r.shield===null||distance(r.p,actor(r.shield,0))>.55)return;
- burst(r,...point(r.shield),'#8fd8ff');r.shield=null;r.p.shield=true;r.p.flash=.24;fx('shield')
+ burst(r,...point(r.shield),'#8fd8ff');r.shield=null;r.p.shield=true;r.p.shieldLeft=shieldSeconds;r.p.flash=.24;fx('shield')
 }
 function advanceFlights(r,dt){
  for(const f of r.flights){
@@ -47,7 +54,7 @@ function collision(r){
  if(p.type===3&&p.active||p.safe)return;
  if(dist<.68){
   if(!p.shield)return finish(false);
-  p.shield=false;p.safe=1.5;p.late=1;p.flash=.24;r.shake=.25;burst(r,p.x,p.y,'#8fd8ff',24);fx('shieldbreak');return
+  p.shield=false;p.shieldLeft=0;p.safe=1.5;p.late=1;p.flash=.24;r.shake=.25;burst(r,p.x,p.y,'#8fd8ff',24);fx('shieldbreak');return
  }
  // 0 at 4.5 tiles, 1 at contact: sets the pulse speed and the red glow.
  r.danger=Math.max(0,Math.min(1,(4.5-dist)/3.8));
@@ -68,7 +75,7 @@ function tick(dt){
   r.time+=dt;
   if(r.time>=60-1e-9){r.time=60;finish(false);return}
   r.shake=Math.max(0,r.shake-dt);
-  advanceFlights(r,dt);runPlayer(r.p,dt);
+  advanceFlights(r,dt);runPlayer(r.p,dt);wearShield(r.p,dt);
   if(r.p.moving){r.stride=(r.stride||0)-dt;if(r.stride<=0){fx('step');r.stride+=stepGap}}else r.stride=0;
   for(const e of r.foes)advanceEnemy(e,r,dt);
   collision(r);if(state==='PLAYING'){takeShield(r);collect(r)}

@@ -52,7 +52,7 @@ function warn(danger,foe){
  let to=out;
  if(foe&&ac.createStereoPanner){
   const dx=foe.x-round.p.x,dz=foe.y-round.p.y,len=Math.hypot(dx,dz)||1;
-  to=ac.createStereoPanner();to.pan.value=dx/len;to.connect(out)
+  to=ac.createStereoPanner();to.pan.value=Math.max(-1,Math.min(1,(dz*Math.sin(yaw)-dx*Math.cos(yaw))/len));to.connect(out)
  }
  const vol=.06+.1*danger;
  tone(520+260*danger,.12,vol*.3,0,'triangle',420,to);
@@ -69,6 +69,10 @@ function shieldBreak(){
  noise(.3,.14,'highpass',5000,0,1500,echo);tone(300,.4,.13,0,'triangle',50);
  [2093,1661,1245,880].forEach((f,i)=>tone(f,.16,.035,i*.045,'square',f*.8,echo))
 }
+// shield time is up
+function shieldFade(){
+ [784,587,392].forEach((f,i)=>tone(f,.45,.03,i*.11,'sine',f*.94,echo));noise(.6,.015,'highpass',5000,0,1800,echo)
+}
 function fx(key,v=1,foe){
  if(!sfx||!ac||ac.state==='suspended')return; // else they all play at once later
  if(key==='gem')return gem(v);
@@ -76,6 +80,8 @@ function fx(key,v=1,foe){
  if(key==='warn')return warn(v,foe);
  if(key==='shield')return shieldUp();
  if(key==='shieldbreak')return shieldBreak();
+ if(key==='shieldend')return shieldFade();
+ if(key==='shieldtick')return tone(988,.07,.02,0,'sine',880,echo);
  const notes={boom:[160,93,55],lob:[370,600,880],land:[1320],ui:[620,830],count:[440],go:[660,990,1320],power:[330,495,660,990],
  panic:[440,220,440,220,440],win:[523,659,784,988,1047,1568],lose:[370,294,220,147,73]}[key];
  const length=key==='ui'?.05:['win','lose','panic'].includes(key)?.22:.115;
