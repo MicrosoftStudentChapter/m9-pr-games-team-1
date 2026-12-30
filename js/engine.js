@@ -1,12 +1,11 @@
-// A gem reserves its destination on launch. Landed and flying gems share two slots.
+// One crystal at a time, landed or still flying. Taking it launches the next.
 function launch(r){
- if(r.used.size>=9||r.gems.size+r.flights.length>=2)return;
+ if(r.used.size>=9||r.gems.size||r.flights.length)return;
  const costs=field(r.p.n);
- const others=[...r.gems,...r.flights.map(f=>f.n)].map(field);
  const pool=[...paths].filter(n=>!r.used.has(n)&&n!==r.shield&&costs[n]>=7);
  const clear=pool.filter(n=>r.foes.every(e=>distance(e,actor(n,0))>2.5));
- const fair=clear.filter(n=>costs[n]<=21&&others.every(d=>d[n]>=8));
- const n=sample(fair.length?fair:pool);
+ const fair=clear.filter(n=>costs[n]>=8&&costs[n]<=15);
+ const n=sample(fair.length?fair:clear.length?clear:pool);
  r.used.add(n);r.flights.push({n,age:0});fx('lob');burst(r,24,16,'#44ffec',8);
  if(r.used.size===1)placeShield(r,costs,field(n),clear)
 }
@@ -61,8 +60,6 @@ function tick(dt){
   if(r.ready<2.8&&!r.fired){r.fired=true;fx('boom');burst(r,0,16,'#ffba40')}
   advanceFlights(r,dt);
   if(r.ready<=1.87&&!r.used.size){burst(r,r.p.x,r.p.y,'#ffda56');launch(r)}
-  if(r.ready<=1.52&&r.used.size===1)launch(r);
-
   if(r.ready<=0){state='PLAYING';fx('go')}
   else if(prev!==Math.ceil(r.ready))fx('count');
  }else if(state==='PLAYING'){
