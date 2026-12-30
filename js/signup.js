@@ -94,12 +94,11 @@ const keeperSync=()=>keeperJob(async()=>{
  keeperSign()
 });
 const waitReasons={server:'The local server does not answer. Start it again with the start-stall file.',open:'The Excel file is open. Close it in Excel. If it is not open, delete the small file beside it that starts with ~$ or .~lock.',broken:'The Excel file cannot be read right now. A second file is used if it stays like this.',write:'The Excel file cannot be written. Check that the disk is not full and that the program may use the Desktop folder.'};
-// a small sign on the main menu, without names
+// a small line on the main menu, without names. the element is in index.html
 function keeperSign(){
+ const sign=document.querySelector('#savestate');if(!sign)return;
  let n=0;try{n=readQueue().length}catch{}
- let sign=document.querySelector('#stallsign');
- if(!sign){sign=document.createElement('div');sign.id='stallsign';document.body.append(sign)}
- sign.hidden=!keeper.wait||!n;sign.textContent=n+' WAITING FOR THE EXCEL FILE'
+ sign.hidden=!keeper.wait||!n;sign.textContent=n+' waiting for the Excel file. See the organiser page.'
 }
 async function keeperTick(){
  // never work on the file in the middle of a round
@@ -126,7 +125,7 @@ function noteGame({score,crystals,round,won}){
 function clearVisitor(){visitor=null}
 
 // the page
-let signBox=null,signDone,signField,signDeleted=0,signIdle;
+let signBox=null,signDone,signField,signDeleted=0;
 const visitorOpen=()=>!!signBox;
 const signGet=q=>signBox.querySelector(q);
 const signLetters=['1234567890','QWERTYUIOP',"ASDFGHJKL'",'ZXCVBNM.-+'];
@@ -154,35 +153,24 @@ function askVisitor(done){
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.key)signType(b.dataset.key);else if(b.matches('.signsave'))signSave();else signClose()
  });
- window.addEventListener('keydown',signTyping,true);window.addEventListener('pointerdown',signWake,true);signWake();
+ window.addEventListener('keydown',signTyping,true);
  // a phone would cover the page with its keyboard right away
  if(signMode()!=='touch')signHome()
 }
 const signMode=()=>typeof inputMode==='undefined'?'keyboard':inputMode;
 // the field itself, or the first useful key of the keyboard on the screen
 const signHome=()=>(signMode()==='gamepad'?signGet(signField.id==='signphone'?'[data-key="9"]':'[data-key=Q]'):signField).focus();
-// hides the page without calling done
+// hides the page without calling done, input.js does that when nobody is there for a minute
 function closeVisitor(){
  if(!signBox)return;
- clearTimeout(signIdle);window.removeEventListener('keydown',signTyping,true);window.removeEventListener('pointerdown',signWake,true);
+ window.removeEventListener('keydown',signTyping,true);
  signBox.remove();signBox=null;document.body.classList.remove('signing')
 }
 function signClose(){const done=signDone;closeVisitor();done()}
-// nobody there: a half typed number must not stay on the screen
-function signWake(){
- clearTimeout(signIdle);signIdle=setTimeout(()=>{
-  signGet('#signname').value=signGet('#signphone').value='';signError('');
-  signField=signGet('#signname');signMark();if(signBox.contains(document.activeElement))signHome()
- },60000)
-}
-// real typing goes to the field and nowhere else, so W A S D stay letters
+// typing works wherever the focus is. input.js leaves the letters alone while the page is open
 function signTyping(e){
- signWake();if(e.ctrlKey||e.metaKey||e.altKey)return;
- const types=e.key.length===1||e.key==='Backspace',now=document.activeElement;
- if(types&&(!signBox.contains(now)||now.dataset.key))signField.focus();
- if(e.isComposing||document.activeElement===signField&&(types||e.key==='ArrowLeft'||e.key==='ArrowRight')){
-  e.stopPropagation();if(typeof setMode==='function')setMode('keyboard')
- }
+ if(e.ctrlKey||e.metaKey||e.altKey||e.key.length>1&&e.key!=='Backspace')return;
+ const now=document.activeElement;if(!signBox.contains(now)||now.dataset.key)signField.focus()
 }
 function signMark(){
  const phone=signField.id==='signphone';
@@ -219,7 +207,6 @@ function signSave(){
 // event is there for a real keyboard only
 function visitorKey(action,event){
  if(!signBox||event?.isComposing)return;
- signWake();
  const now=document.activeElement,inField=now.matches('#signname,#signphone'),keyboard=/^key/.test(event?.type);
  if(keyboard&&inField&&(event.key.length===1||event.key==='Backspace'||action===0||action===2))return;
  if(keyboard)event.preventDefault();
@@ -240,7 +227,8 @@ function visitorKey(action,event){
 }
 function signMove(d){
  const row=q=>[...signBox.querySelectorAll(q)].filter(b=>!b.disabled&&b.getClientRects().length);
- const rows=['#signname','#signphone','.k0','.k1','.k2','.k3','.k4','.signends button'].map(row).filter(r=>r.length);
+ const beside=signGet('#signname').offsetTop===signGet('#signphone').offsetTop;
+ const rows=[...beside?['input']:['#signname','#signphone'],'.k0','.k1','.k2','.k3','.k4','.signends button'].map(row).filter(r=>r.length);
  const now=document.activeElement,r=rows.findIndex(r=>r.includes(now));
  if(r<0)return signHome();
  let to;
