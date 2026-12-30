@@ -8,11 +8,11 @@ const heroes=[
 const roster=[1,2,3];
 const corner=.36; // how early or late a turn may be, in tiles
 // 0 right, 1 down, 2 left, 3 up in the maze. remembered until the next opening.
-// Presses go through worldDir() first, then only the first call counts and held keys may repeat it.
+// Safe to repeat every frame.
 function steer(p,d){
- if(p.ask!==undefined){if(d!==p.ask)return;p.ask=null}
- if(p.chain){p.chain=false;p.then=d;return}
- p.then=null;p.wish=p.moving&&d===p.d?null:d;
+ if(p.wish!=null&&d===p.after){p.then=d;return} // see worldDir()
+ if(d===p.wish)return;
+ p.then=p.after=null;p.wish=p.moving&&d===p.d?null:d;
  if(p.next!==null&&d===(p.d+2)%4){
   [p.n,p.next]=[p.next,p.n];p.progress=1-p.progress;p.d=d;p.wish=null
  }
@@ -34,7 +34,7 @@ function turnAt(p,n,d){
 // the turn after this one moves up. turned stops a press right after a turn from turning again on the same tile
 function took(p,d,n){
  if(d!==p.d)p.turned=n;
- p.d=d;p.wish=p.then??null;p.then=null
+ p.d=d;p.wish=p.then??null;p.then=p.after=null
 }
 // Only one side open at the end of a corridor: that side. At a fork the runner has to choose.
 function bend(n,d){
