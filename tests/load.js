@@ -1,5 +1,5 @@
 // Loads the real browser files into a private node:vm context, with drawing stubbed out.
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const fs=require('node:fs'),{execFileSync}=require('node:child_process'),path=require('node:path'),vm=require('node:vm');
 const root=path.join(__dirname,'..');
 const files=['js/maze.js','js/state.js','js/settings.js','js3d/audio3d.js','js/player.js','js/enemies.js','js/engine.js','js3d/controls.js'];
 // Stand-ins for the files that need a page. calls records what the rules asked for.
@@ -16,9 +16,10 @@ const random=seed=>()=>{
  t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296
 };
 // Returns run(code), which evaluates code in the same scope as the game's own globals.
-function load({seed=1,globals={}}={}){
+// tag loads the rules of an older version from git.
+function load({seed=1,globals={},tag}={}){
  const context=vm.createContext({...globals});
- const source=files.map(f=>fs.readFileSync(path.join(root,f),'utf8')).join('\n;\n');
+ const source=files.map(f=>tag?execFileSync('git',['show',tag+':'+f],{cwd:root,encoding:'utf8'}):fs.readFileSync(path.join(root,f),'utf8')).join('\n;\n');
  const run=vm.runInContext('(()=>{'+stubs+source+'\n;return code=>eval(code)})()',context);
  const reseed=s=>{vm.runInContext('Math',context).random=random(s)};
  reseed(seed);

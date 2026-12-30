@@ -1,61 +1,90 @@
-const enemySpeedScale=.82; // Keep the original difficulty curve at 82% speed.
-// a bit harder every round, stops at 8. round 3 = old difficulty
-const levelSteps=n=>Math.min(n,8)-3,phaseLength=n=>15-levelSteps(n);
+// a bit harder every round, stops at 8
+const levelSteps=n=>Math.min(n,8)-1,phaseLength=n=>15-levelSteps(n)*.5;
 const panicAt=n=>3*phaseLength(n); // panic mode start (seconds)
+const speedStart=3.9,speedRound=.05,speedRise=.01;
 function difficulty(t,n=round?.level??level){
- return {level:Math.min(3,Math.floor(t/phaseLength(n))),speed:(3.15+levelSteps(n)*.24+t*.027)*enemySpeedScale,range:5+t*.115+levelSteps(n)*.5}
+ return {level:Math.min(3,Math.floor(t/phaseLength(n))),speed:speedStart+levelSteps(n)*speedRound+t*speedRise}
 }
+// Each phase opens with a scatter, then they chase. Panic mode is all chase.
+function modeAt(t,n){
+ const phase=Math.floor(t/phaseLength(n));
+ return phase<3&&t-phase*phaseLength(n)<[4.5,3.5,2.5][phase]-levelSteps(n)*.15?'scatter':'chase'
+}
+// one corner each: chaser, ambusher, flanker
+const corners={4:id(23,1),5:id(1,1),6:id(23,15)};
 function spawn(start){
- const distances=field(start),pool=[...paths].filter(n=>distances[n]>=11);
+ const distances=field(start),far=[...paths].filter(n=>distances[n]>=13);
  const foes=[];
  for(let i=0;i<3;i++){
+  // nearer to its own corner than to the runner, so the first scatter leads away
+  const home=field(corners[i+4]),calm=far.filter(n=>home[n]<distances[n]-6),pool=calm.length>8?calm:far;
   const spaced=pool.filter(n=>foes.every(e=>distance(e,actor(n,0))>5));
   const n=sample(spaced.length?spaced:pool.filter(n=>!foes.some(e=>e.n===n)));
-  foes.push({...actor(n,i+4),route:0})
+  foes.push({...actor(n,i+4),mode:'scatter',chase:false,plan:null,flip:false})
  }
  return foes
 }
 // Breadth-first distances from the goal give a shortest path on this unweighted grid.
-function field(goal){
+// shut is a tile the path may not use.
+function field(goal,shut){
  const queue=[goal],cost={[goal]:0};
- for(const n of queue)for(const v of graph[n])if(v!=null&&cost[v]==null){
+ for(const n of queue)for(const v of graph[n])if(v!=null&&v!==shut&&cost[v]==null){
   cost[v]=cost[n]+1;queue.push(v);
  }
  return cost;
 }
-function aim(e,p,diff,foes){
- let target=p.next??p.n;
- e.chase=e.type!==6||distance(e,p)<diff.range;
- if(!e.chase){
-  const stops=[id(23,1),id(23,15),id(1,15),id(1,1)];
-  if(e.n===stops[e.route])e.route=(e.route+1)%4;
-  target=stops[e.route];
- }else if(e.type===5&&p.moving&&distance(e,p)>2){
-  let heading=p.d;
-  for(let i=0;i<[1,2,5,7][diff.level];i++){
-   const options=graph[target];
-   if(options[heading]==null){
-    if(diff.level<2)break;
-    heading=[1,3].map(v=>(heading+v)%4).find(h=>options[h]!=null);
-    if(heading==null)break;
-   }
-   target=options[heading];
-  }
+// the tile some steps in front of the runner, round bends too
+function ahead(p,steps){
+ let n=p.next??p.n,d=p.d;
+ for(let i=0;i<steps;i++){
+  if(graph[n][d]==null)d=[1,3].map(v=>(d+v)%4).find(h=>graph[n][h]!=null);
+  n=graph[n][d]
  }
- // reached the target tile, go for the runner
- if(e.n===target)target=e.n===p.next?p.n:p.next??p.n;
- const costs=field(target);
+ return n
+}
+function nearestPath(x,y){
+ let best=Infinity,at;
+ for(const n of paths){const [a,b]=point(n),v=Math.hypot(a-x,b-y);if(v<best){best=v;at=n}}
+ return at
+}
+function targetOf(e,r){
+ const p=r.p;
+ if(e.mode==='scatter')return corners[e.type];
+ if(e.type===5&&distance(e,p)>2)return ahead(p,4);
+ if(e.type===6&&distance(e,p)>2){
+  // other side of the runner from the chaser
+  const chaser=r.foes.find(f=>f.type===4)||e,[x,y]=point(ahead(p,2));
+  return nearestPath(2*x-chaser.x,2*y-chaser.y)
+ }
+ return p.next??p.n
+}
+// Way out of tile n when arriving with heading d. Never back the way it came.
+function aim(e,r,n,d){
+ const p=r.p;let target=targetOf(e,r);
+ if(n===target&&e.mode==='chase')target=n===p.next?p.n:p.next??p.n;
+ const costs=field(target,n===target?undefined:n);
  let best=Infinity,dir;
- graph[e.n].forEach((v,i)=>{
-  if(v==null)return;
-  const crowded=foes.some(f=>f!==e&&(f.n===v||f.next===v));
-  const value=costs[v]+(crowded?2.6:0)+(e.moving&&i===(e.d+2)%4? (diff.level===3?0:1.3):0);
+ for(const i of [3,2,1,0]){ // same order as the arcade: up, left, down, right
+  const v=graph[n][i];
+  if(v==null||d!=null&&i===(d+2)%4)continue;
+  // leave the way another guardian took to that one
+  const crowded=r.foes.some(f=>f.type<e.type&&distance(e,f)<4&&(f.n===v||f.next===v||f.next===n&&f.plan===i));
+  const value=(costs[v]??99)+(crowded?6:0);
   if(value<best){best=value;dir=i}
- });
- return dir;
+ }
+ return dir
 }
 function advanceEnemy(e,r,dt){
- const diff=difficulty(r.time);
- travel(e,dt*diff.speed*[1,.94,.9][e.type-4],a=>aim(a,r.p,diff,r.foes));
+ const mode=modeAt(r.time,r.level);
+ if(e.mode!==mode){e.mode=mode;e.chase=mode==='chase';e.flip=e.moving}
+ // drop back when running on top of another one
+ const close=r.foes.some(f=>f.type<e.type&&f.d===e.d&&distance(e,f)<1.5);
+ travel(e,dt*difficulty(r.time,r.level).speed*[1,.96,.93][e.type-4]*(close?.75:1),a=>{
+  let d=a.plan;
+  // turn back only when the mode changed
+  if(a.flip){a.flip=false;d=(a.d+2)%4}
+  if(d==null||graph[a.n][d]==null)d=aim(a,r,a.n,a.moving?a.d:null);
+  a.plan=aim(a,r,graph[a.n][d],d); // one tile ahead
+  return d
+ })
 }
-

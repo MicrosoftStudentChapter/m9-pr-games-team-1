@@ -52,7 +52,7 @@ function warn(danger,foe){
  let to=out;
  if(foe&&ac.createStereoPanner){
   const dx=foe.x-round.p.x,dz=foe.y-round.p.y,len=Math.hypot(dx,dz)||1;
-  to=ac.createStereoPanner();to.pan.value=Math.max(-1,Math.min(1,(dz*Math.sin(yaw)-dx*Math.cos(yaw))/len));to.connect(out)
+  to=ac.createStereoPanner();to.pan.value=dx/len;to.connect(out)
  }
  const vol=.06+.1*danger;
  tone(520+260*danger,.12,vol*.3,0,'triangle',420,to);
