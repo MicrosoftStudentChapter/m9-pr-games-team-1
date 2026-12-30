@@ -1,20 +1,21 @@
 const screenEl=$('#screen'),dialog=$('dialog'),pad=n=>String(n).padStart(6,'0');
 const primary=(label,action)=>'<button class="primary" data-do="'+action+'"><i class="tri"></i>'+label+'</button>';
+const second=(label,action)=>'<button class="second" data-do="'+action+'">'+label+'</button>';
 const link=(label,action)=>'<button class="link" data-do="'+action+'">'+label+'</button>';
-function page(html,game=false){
+function page(html,game=false,tip=''){
  dialog.close();document.body.classList.toggle('playing',game);
  $('#pause').hidden=$('#hud').hidden=$('footer').hidden=!game;
  $('#best').hidden=game;$('#record').textContent=pad(scores[0]?.score||0);
- screenEl.innerHTML=html?'<section>'+html+'</section>':'';
+ screenEl.innerHTML=html?'<section>'+html+'</section>'+(tip?hint(tip):''):'';navFocus()
 }
 function menu(){
- state='MENU';round=null;
- page('<canvas class="mascot" width="300" height="160"></canvas><canvas class="logo" aria-label="Pixel Panic" width="400" height="192"></canvas><div class="edition">&#9670; &nbsp;SPACE RUNNERS&nbsp; &#9670;</div><div class="tag">9 CRYSTALS. 60 SECONDS. ZERO MERCY.</div>'+primary('PLAY','select')+link('<i>?</i> How to play','help'));
+ state='MENU';round=null;level=1;
+ page('<canvas class="mascot" width="300" height="160"></canvas><canvas class="logo" aria-label="Pixel Panic" width="400" height="192"></canvas><div class="edition">&#9670; &nbsp;SPACE RUNNERS&nbsp; &#9670;</div><div class="tag">9 CRYSTALS. 60 SECONDS. ZERO MERCY.</div>'+primary('PLAY','select')+'<div class="more">'+second('FEATURES','features')+second('HOW TO PLAY','help')+'</div>',false,'home');
  logo($('.logo'))
 }
 function select(){
- state='CHARACTER_SELECTION';mode=null;
- page('<h1>CHOOSE YOUR RUNNER</h1><div class="grid">'+roster.map(i=>[i,...heroes[i]]).map(([i,name,info,color])=>'<button data-do="pick" data-i="'+i+'" class="card" style="--c:'+color+'"><canvas width="200" height="200"></canvas>'+name+'<small>'+info+'</small></button>').join('')+'</div>'+primary('START','start')+link('← Back','menu'));pick(choice)
+ state='CHARACTER_SELECTION';
+ page('<h1>CHOOSE YOUR RUNNER</h1><div class="grid">'+roster.map(i=>[i,...heroes[i]]).map(([i,name,info,color])=>'<button data-do="pick" data-i="'+i+'" class="card" style="--c:'+color+'"><canvas width="200" height="200"></canvas>'+name+'<small>'+info+'</small></button>').join('')+'</div>'+primary('START','start')+link('← Back','menu'),false,'runner');pick(choice);navFocus()
 }
 function pick(i){
  choice=i;document.querySelectorAll('.card').forEach(c=>{const on=Number(c.dataset.i)===i;c.classList.toggle('selected',on);c.setAttribute('aria-pressed',on)})
@@ -24,13 +25,13 @@ function start(){
  begin()
 }
 function begin(){
- save('templeSeen',true);round=fresh(choice);mode=null;state='READY_COUNTDOWN';page('',true);fx('count')
+ save('templeSeen',true);round=fresh(choice);state='READY_COUNTDOWN';page('',true);fx('count')
 }
-function popup(title,content){
- dialog.innerHTML='<h2>'+title+'</h2>'+content;if(!dialog.open)dialog.showModal()
+function popup(title,content,kind=''){
+ dialog.className=kind;dialog.innerHTML='<h2>'+title+'</h2>'+content;if(!dialog.open)dialog.showModal();navFocus();dialog.scrollTop=0
 }
 function help(first=false){
- popup('HOW TO PLAY','<p>Collect <strong>9 crystals</strong> in 60 seconds. Watch where your cannon lands. Two gems at a time. Each pickup launches another until all nine are out. Dodge the guardians!</p><p>Use <strong>WASD</strong>, arrow keys or swipe. Turn early to queue your next move.</p><p><strong>Space</strong> or tap the ability to boost with Glitch or phase through guardians with Shadow. Press P to pause.</p>'+primary(first?'READY':'GOT IT',first?'begin':'close'))
+ popup('HOW TO PLAY','<p>Collect <strong>9 crystals</strong> in 60 seconds and dodge the guardians. Two crystals are out at a time. Every crystal thickens the fog.</p>'+hint('help')+primary(first?'READY':'GOT IT',first?'begin':'close'))
 }
 let before;
 function pause(){
@@ -38,80 +39,83 @@ function pause(){
  before=state;state='PAUSED';pausedMenu()
 }
 function pausedMenu(){
- popup('PAUSED',primary('RESUME','resume')+link('Restart','begin')+link('Sound','audio')+link('Main menu','menu'))
+ popup('PAUSED',primary('RESUME','resume')+second('Restart','begin')+second('Features','features')+second('Main menu','menu')+hint('menu'))
 }
-function resume(){dialog.close();state=before;previous=undefined}
-function closeBox(){if(state==='PAUSED')pausedMenu();else dialog.close()}
+function resume(){if(state!=='PAUSED')return;dialog.close();state=before;previous=undefined}
+function closeBox(){if(state==='PAUSED')pausedMenu();else{dialog.close();navFocus()}}
 function audioIcon(){
  $('#sound').innerHTML='<svg viewBox="0 0 24 24"><path d="M3 9H7L12 5V19L7 15H3Z '+(music||sfx?'M15 8Q19 12 15 16M18 5Q25 12 18 19':'M16 9L22 15M16 15L22 9')+'"/></svg>'
 }
 function audioSettings(){
- pause();audioIcon();
- popup('SOUND','<button data-do="music">Music　<strong>'+(music?'ON':'OFF')+'</strong></button><button data-do="sfx">SFX　　 <strong>'+(sfx?'ON':'OFF')+'</strong></button>'+primary('DONE','close'))
+ pause();popup('SOUND',featureGroups.Sound.map(featureRow).join('')+primary('DONE','close')+hint('features'));showFeatures()
 }
 function board(){
  popup('LOCAL TOP 5',scores.map(({name,score},i)=>'<strong>0'+(i+1)+'　'+name+'　'+pad(score)+'</strong>').join('')||'<p>Play a round to set a score.</p>');
- dialog.insertAdjacentHTML('beforeend',link('Close','close'))
+ dialog.insertAdjacentHTML('beforeend',link('Close','close')+hint('menu'));navFocus()
 }
 function result(){
- const win=state==='WON';
- page('');screenEl.innerHTML='<section class="result"><h1 style="color:'+(win?'var(--ice)':'var(--pink)')+'">'+(win?'YOU SURVIVED THE PANIC!':'THE PANIC GOT YOU!')+'</h1><b>'+pad(round.score)+'</b><p>CRYSTALS　'+(round.taken)+' / 9</p>'+primary('Play Again','begin')+link('Main Menu','menu')+'</section>';
- if(round.score>(scores[4]?.score??0)){
-  popup(round.score>(scores[0]?.score||0)?'NEW BEST!':'TOP FIVE!','<label for="initials">ENTER INITIALS</label><input id="initials" maxlength="3" autocomplete="off" placeholder="AAA">'+primary('SAVE','submit')+link('Skip','close'));$('#initials').focus()
- }
+ const win=state==='WON',late=!win&&round.time>=60;
+ page('<h1 style="color:'+(win?'var(--ice)':'var(--pink)')+'">'+(win?'ROUND '+round.level+' CLEARED':late?'OUT OF TIME!':'THE PANIC GOT YOU!')+'</h1><b>'+pad(round.score)+'</b><p>'+(win?'':'ROUND '+round.level+'　')+'CRYSTALS　'+round.taken+' / 9</p>'+primary(win?'NEXT ROUND':'PLAY AGAIN','begin')+link('Main menu','menu'),false,'result');
+ screenEl.firstChild.className='result';
+ // Ignore presses left over from play, so nobody skips this screen by accident.
+ menuGuard=performance.now()+700;
+ if(round.score>(scores[4]?.score??0))askInitials()
 }
+const letterSet='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+let letters=[0,0,0],slot=0;
+function askInitials(){
+ letters=[0,0,0];slot=0;
+ popup(round.score>(scores[0]?.score||0)?'NEW BEST!':'TOP FIVE!','<p>ENTER YOUR INITIALS</p><div id="initials" tabindex="0" role="group" aria-label="Initials">'+letters.map((_,i)=>'<div><button tabindex="-1" data-do="letter" data-i="'+i*2+'" aria-label="Next letter">▲</button><b></b><button tabindex="-1" data-do="letter" data-i="'+(i*2+1)+'" aria-label="Previous letter">▼</button></div>').join('')+'</div>'+primary('SAVE','submit')+link('Skip','close')+hint('letters'));showLetters()
+}
+function showLetters(){document.querySelectorAll('#initials b').forEach((b,i)=>{b.textContent=letterSet[letters[i]];b.parentNode.classList.toggle('on',i===slot)})}
+function moveLetter(d){
+ if(d===0||d===2)slot=Math.max(0,Math.min(2,slot+(d?-1:1)));
+ else letters[slot]=(letters[slot]+(d===3?1:letterSet.length-1))%letterSet.length;
+ showLetters()
+}
+function typeLetter(c){letters[slot]=letterSet.indexOf(c);slot=Math.min(2,slot+1);showLetters()}
 function submit(){
- const name=($('#initials').value.toUpperCase().replace(/[^A-Z0-9]/g,'')||'AAA').slice(0,3);
- scores.push({name,score:round.score});scores.sort((a,b)=>b.score-a.score);scores.length=Math.min(5,scores.length);
- save('scores',scores);$('#record').textContent=pad(scores[0].score);dialog.close()
+ if(!$('#initials'))return;
+ scores.push({name:letters.map(i=>letterSet[i]).join(''),score:round.score});scores.sort((a,b)=>b.score-a.score);scores.length=Math.min(5,scores.length);
+ save('scores',scores);$('#record').textContent=pad(scores[0].score);dialog.innerHTML='';closeBox()
 }
 function label(q,s){let el=$(q);if(el.textContent!==s)el.textContent=s}
 function hud(r){
  let lv=difficulty(r.time).level;
  label('#clock','◷ '+Math.ceil(60-r.time)+'s');label('#count','◆ '+(r.taken)+'/9');label('#points',pad(r.score));
- label('#level',['01 · WARMUP','02 · HUNT','03 · AMBUSH','04 · PANIC MODE'][lv]);
+ label('#level','ROUND '+r.level+' · '+['WARMUP','HUNT','AMBUSH','PANIC MODE'][lv]);
  $('#clock').style.color=$('#level').style.color=lv===3?'#ff497d':'';
- label('#ability',choice<2?heroes[choice][0]:(choice===2?'BOOST ':'PHASE ')+(r.p.active?'ACTIVE':r.p.cool?Math.ceil(r.p.cool)+'s':'[SPACE]'))
+ const type=r.p.type,key=inputMode==='gamepad'?'Ⓐ':inputMode==='touch'?'TAP':'[SPACE]';
+ label('#ability',type<2?'ALWAYS FAST':(type===2?'BOOST ':'PHASE ')+(r.p.active?'ACTIVE':r.p.cool?Math.ceil(r.p.cool)+'s':key));
+ $('#ability').disabled=type<2;
 }
-const actions={select,menu,pick,start,begin,help:()=>help(),pause,resume,close:closeBox,sound:audioSettings,audio:audioSettings,best:board,submit,
- music(){music=!music;save('music',music);audioSettings()},
- sfx(){sfx=!sfx;save('sfx',sfx);audioSettings()},
+const actions={select,menu,pick,start,begin,features,help:()=>help(),pause,resume,close:closeBox,sound:audioSettings,best:board,submit,
+ // A click on a choice picks it; anywhere else on the row takes the next one.
+ set(_,row,hit){const c=hit.closest('[data-v]'),k=row.dataset.k;if(c)setFeature(k,choicesOf(k)[c.dataset.v][0]);else changeFeature(k,1)},
+ defaults:featureDefaults,
+ letter(i){slot=i>>1;moveLetter(i&1?1:3)},
  ability(){if(state==='PLAYING')activate(round.p)}};
 document.addEventListener('click',e=>{
- let b=e.target.closest('button');if(!b)return;
- unlock();const action=b.dataset.do||b.id;b.blur();actions[action]?.(Number(b.dataset.i));if(action!=='ability')fx('ui')
+ const b=e.target.closest('button');if(!b||b.disabled)return;
+ unlock();const action=b.dataset.do||b.id;actions[action]?.(Number(b.dataset.i),b,e.target);
+ if(action!=='ability')fx('ui');if(inPlay())b.blur()
 });
-dialog.oncancel=e=>{e.preventDefault();if(state==='PAUSED'&&dialog.querySelector('[data-do=resume]'))resume();else closeBox()};
-const keys={arrowright:0,d:0,arrowdown:1,s:1,arrowleft:2,a:2,arrowup:3,w:3};
-window.addEventListener('keydown',e=>{
- let k=e.key.toLowerCase(),d=keys[k];
- if(dialog.open){
-  if(k==='enter'&&e.target.id==='initials')submit();
-  else if(k==='p'&&state==='PAUSED'&&!e.repeat)resume();
-  return
- }
- if(e.repeat)return;
- unlock();
- if(k==='enter'&&document.activeElement.tagName!=='BUTTON'){screenEl.querySelector('.primary')?.click();return}
- if(state==='CHARACTER_SELECTION'){
-  if(d!=null)pick(roster[(roster.indexOf(choice)+(d<2?1:roster.length-1))%roster.length]);
-  if(k==='escape')menu()
- }
- if(['PLAYING','READY_COUNTDOWN'].includes(state)){
-  if(d!=null){e.preventDefault();steer(round.p,d)}
-  if(k===' '){e.preventDefault();if(state==='PLAYING')activate(round.p)}
-  if(k==='p'||k==='escape'){e.preventDefault();pause()}
- }
-});
+dialog.oncancel=e=>{e.preventDefault();navBack()};
+// Some browsers may close a dialog by themselves: never leave a paused game without its menu.
+dialog.onclose=()=>{if(state==='PAUSED'&&!dialog.open)pausedMenu()};
 let touch;
-screenEl.onpointerdown=e=>{if(!document.body.classList.contains("playing"))return;touch=[e.clientX,e.clientY];screenEl.setPointerCapture(e.pointerId)};
+screenEl.onpointerdown=e=>{if(!document.body.classList.contains("playing"))return;touch={x:e.clientX,y:e.clientY};screenEl.setPointerCapture(e.pointerId)};
 screenEl.onpointermove=e=>{
  if(!touch||!['PLAYING','READY_COUNTDOWN'].includes(state))return;
- let x=e.clientX-touch[0],y=e.clientY-touch[1];if(Math.hypot(x,y)<18)return;
- steer(round.p,Math.abs(x)>Math.abs(y)?x>0?0:2:y>0?1:3);touch=[e.clientX,e.clientY]
+ let x=e.clientX-touch.x,y=e.clientY-touch.y;if(Math.hypot(x,y)<18)return;
+ const d=Math.abs(x)>Math.abs(y)?x>0?0:2:y>0?1:3;
+ // One drag gives each direction once, so a long swipe down turns around only once.
+ if(d!==touch.d)steer(round.p,d);
+ touch={x:e.clientX,y:e.clientY,d}
 };
 screenEl.onlostpointercapture=()=>touch=null;
 window.addEventListener('blur',pause);document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
-menu();audioIcon();requestAnimationFrame(frame);
+matchMedia('(hover:none) and (pointer:coarse)').matches?setMode('touch',true):setMode('keyboard');
+menu();audioIcon();requestAnimationFrame(frame);requestAnimationFrame(padPoll);
 
 
