@@ -575,12 +575,18 @@ function placeGem(slot,x,height,z,k,t){
  slot.beam.material.color.lerp(mixer.set('#ffffff'),.25+.3*f);slot.beam.material.opacity=.6+.4*f;slot.beam.scale.x=1+f*(.9+.4*beat);
  slot.glare.material.opacity=.55+.4*f;slot.glare.scale.setScalar(1.9+f*(1.2+.5*beat))
 }
+// 'DEMO' is a round that plays itself
+const inRun=()=>state==='PLAYING'||state==='DEMO';
+const quick=()=>setting('motion')!=='second'; // version 1 movement and camera
+let gone=0; // 0..1, the runner shrinks away after a loss
 function drawRound(r,t,dt){
  const p=r.p,moving=state==='PLAYING'&&p.moving,q=hero;
  q.gait+=((moving?1:0)-q.gait)*(1-Math.exp(-dt*16));if(moving)q.step+=dt*14;
  const g=q.gait,s=Math.sin(q.step),turned=Math.abs(Math.sin((face(p.d)-q.g.rotation.y)/2));
  q.g.position.set(p.x,state==='WON'?Math.abs(Math.sin(r.end*8))*.35*Math.min(1,r.end*4):0,p.y);
- q.g.rotation.y=turnTo(q,q.g.rotation.y,face(p.d),26,dt);
+ if(quick()){
+  const step=wrap(face(p.d)-q.g.rotation.y)*(1-Math.exp(-dt*18));q.g.rotation.y+=step;q.spin=dt?step/dt:0
+ }else q.g.rotation.y=turnTo(q,q.g.rotation.y,face(p.d),26,dt);
  // lean into the turn, pitch forward while running
  q.lean+=(Math.max(-.32,Math.min(.32,-q.spin*.03))*g-q.lean)*(1-Math.exp(-dt*18));
  q.body.rotation.set(.17*g,s*.09*g,q.lean+Math.sin(t*2)*.02*(1-g));
@@ -600,7 +606,7 @@ function drawRound(r,t,dt){
  const drop=1.05-q.body.position.y*1.8;shade.count=0;put(shade,p.x,.02,p.y+.04,drop,1,drop);
  const aura=setting('aura');
  r.foes.forEach((e,i)=>{
-  const f=foes[i],o=f.g.position,b=f.body,pulse=Math.sin(t*9+i*2)*Math.sin(t*5.3+i),k=1-Math.exp(-dt*28);
+  const f=foes[i],o=f.g.position,b=f.body,pulse=Math.sin(t*9+i*2)*Math.sin(t*5.3+i),k=quick()?1:1-Math.exp(-dt*28);
   // small lag rounds off the corners
   o.x+=(e.x-o.x)*k;o.z+=(e.y-o.z)*k;
   b.rotation.y=turnTo(f,b.rotation.y,face(e.d),i===1?20:13,dt);
@@ -715,6 +721,11 @@ function render(t){
  else if(!built||painted!==themeIndex())buildMaze();
  // the walls of a new maze rise out of the floor, under the fade of cut() in js/ui.js
  if(state!=='PAUSED')rise=Math.min(1,rise+dt*1.4);
+ if(quick()){
+  // version 1: turns at once and settles. d=-1 lets the other camera take over from here
+  const step=wrap(face(p.d)-s.at)*(1-Math.exp(-dt*9));
+  s.at+=step;s.spin=dt?step/dt:0;s.soft=s.goal=s.at;s.d=-1;return
+ }
  maze.scale.y=Math.max(.02,smooth(rise));
  const paused=state==='PAUSED',clock=paused?r.time:t;
  actors.visible=shade.visible=!!r;
