@@ -794,7 +794,7 @@ function fogUp(r,playing,dt,snap){
 const clearNow=new THREE.Color(),denseNow=new THREE.Color();let fogReady=false;
 function menuArt(t){
  if(state==='MENU'){
-  const c=$('.mascot')?.getContext('2d');if(!c)return;c.clearRect(0,0,300,160);sprite(c,0,169,82,120,t,0,true)
+  const c=$('.mascot');if(c)heroPortrait(c,choice,t)
  }else document.querySelectorAll('.card canvas').forEach((c,i)=>{
   i=roster[i];
   if(typeof heroPortrait==='function')return heroPortrait(c,i,t);
