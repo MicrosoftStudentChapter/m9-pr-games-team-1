@@ -468,7 +468,7 @@ let w,h,dirty=true;
 const views={normal:68,wide:80,ultra:92},tallViews={normal:82,wide:92,ultra:100};
 function resize(){
  w=innerWidth;h=innerHeight;const high=setting('quality')!=='low';
- renderer.setPixelRatio(high?Math.min(devicePixelRatio,2):Math.min(devicePixelRatio,1));
+ renderer.setPixelRatio(high?Math.min(devicePixelRatio,2):Math.min(devicePixelRatio,1)*.75);
  renderer.setSize(w,h,false);
  canvas.style.width=w+'px';canvas.style.height=h+'px';
  camera.aspect=w/h;camera.fov=(w<h?tallViews:views)[setting('fov')]||(w<h?92:80);camera.updateProjectionMatrix();
