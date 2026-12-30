@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Organiser | Space Runners</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+:root{color-scheme:dark;--ice:#4cf4ff;--line:#6c5bb0;font:17px/1.5 Arial,sans-serif;color:#f4f0ff;background:#070a24}
+body{margin:0 auto;max-width:1080px;padding:24px 20px 60px}
+h1,h2,button,.big,th{font-family:Consolas,'Courier New',monospace}
+h1{font-size:30px;margin:0;letter-spacing:.04em;text-shadow:0 3px #3b2478}h2{font-size:22px;margin:0 0 12px;color:var(--ice)}
+p{margin:0 0 12px}
+header{display:flex;justify-content:space-between;align-items:center;gap:20px;margin-bottom:20px}
+main>section,#lock{background:#13103a;border:2px solid var(--line);border-radius:6px;padding:20px;margin-bottom:20px}
+button{font-weight:bold;font-size:16px;line-height:1.3;letter-spacing:.05em;padding:9px 14px;border:2px solid #8f7bd8;border-radius:4px;background:#211c56;color:#f4f0ff;cursor:pointer}
+button:hover{border-color:var(--ice)}
+.go{background:#ffcd39;border-color:#b75c19;color:#331e0a}
+.bad{border-color:#ff8f7a;color:#ffb3a3}
+:is(button,input):focus-visible{outline:3px solid #fff;outline-offset:3px}
+button:disabled{opacity:.45;cursor:default}
+#lock{max-width:440px;margin:12vh auto 0}#lock h1{margin-bottom:12px}#lock label{display:block;margin-bottom:12px}
+#pin{display:block;width:100%;font:inherit;font-size:24px;letter-spacing:.3em;-webkit-text-security:disc;color:#fff;background:#0e0b2c;border:2px solid var(--line);border-radius:4px;padding:9px 11px}
+.error{color:#ffb3a3;font-weight:bold}.error:empty,.note:empty{display:none}
+.numbers{display:flex;flex-wrap:wrap;gap:10px 44px;margin-bottom:14px}.big{display:block;font-size:42px;font-weight:bold;line-height:1.1;color:var(--ice)}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:12px}
+.note{border-left:4px solid #ffcd39;padding-left:12px}
+#stallsign{display:none}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #37306f;overflow-wrap:anywhere}th{color:var(--ice);font-size:15px}td:nth-child(2),td:nth-child(n+6){white-space:nowrap}
+td button{font-size:14px;padding:5px 9px}
+</style></head><body>
+<form id="lock"><h1>ORGANISER</h1><p id="lockinfo">Checking the local server...</p><label hidden>PIN<input id="pin" inputmode="numeric" autocomplete="off" maxlength="24"></label><p id="lockerror" class="error" role="alert"></p><button class="go" id="unlock" hidden>OPEN</button></form>
+<main hidden><header><h1>SPACE RUNNERS VISITORS</h1><button id="lockup">LOCK</button></header>
+<p id="error" class="error" role="alert"></p>
+<section><div class="numbers"><div><span class="big" id="all"></span>signed up</div><div><span class="big" id="today"></span>today</div><div><span class="big" id="waiting"></span>entries waiting</div></div>
+<p id="link"></p><p class="note" id="cloud"></p>
+<div class="row"><button class="go" id="download">DOWNLOAD EXCEL</button><span>A spare copy. The real file on the Desktop is written by itself after every sign up and every game.</span></div></section>
+<section><h2>EVERYBODY</h2><div class="scroll"><table><thead><tr><th>Name</th><th>Phone</th><th>Best</th><th>Last</th><th>Games</th><th>Signed up</th><th>Last played</th><th></th></tr></thead><tbody id="table"></tbody></table></div><p id="empty">Nobody has signed up yet.</p>
+<div class="row" id="wipe" style="margin-top:16px"></div><p>Deleting takes people out of the Excel file. The daily copies in the folder "Space Runners backups" on the Desktop keep them until you delete those yourself.</p></section></main>
+<script src="js/xlsx.js"></script><script src="js/signup.js"></script><script src="js/organiser.js"></script>
+</body></html>
