@@ -1,8 +1,8 @@
 const heroes=[
  ['Classic','Balanced movement','#ffda37',5.6],
- ['Cyber','Faster movement','#39f8ff',5.95],
- ['Glitch','Burst of speed','#ff529b',5.45],
- ['Shadow','Phase past enemies','#b088ff',5.25]
+ ['Cyber','Faster movement','#39f8ff',6.5],
+ ['Glitch','Burst of speed','#ff529b',5.9],
+ ['Shadow','Phase past enemies','#b088ff',5]
 ];
 // Runners offered to the player. Types are indexes into heroes.
 const roster=[1,2,3];

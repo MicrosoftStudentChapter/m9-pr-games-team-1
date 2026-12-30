@@ -1,0 +1,8 @@
+{
+ "name":"space-runners",
+ "private":true,
+ "scripts":{
+  "test":"node --test tests/rules.test.js tests/audio.test.js",
+  "balance":"node tests/balance.js"
+ }
+}
