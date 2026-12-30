@@ -350,7 +350,7 @@ function runner(type){
  const tail=mesh(body,bake([[B,.08,.08,.24,0,.02,-.12,fur,.35],[B,.08,.2,.08,0,.1,-.24,fur,.35],[B,.09,.07,.09,0,.22,-.24,'#ffffff',.3]]),material);tail.position.set(0,.24,-.28);
  const glass=mesh(body,ball,new THREE.MeshPhongMaterial({color:'#9fc8ff',specular:'#ffffff',shininess:90,transparent:true,opacity:.2,depthWrite:false}),false);
  glass.scale.set(.68,.64,.64);glass.position.y=.81;
- return {g,body,tail,legs,arms,material,glass,gait:0,step:0,spin:0,lean:0}
+ return {g,body,tail,legs,arms,material,glass}
 }
 // guardians: 4 meteor, 5 bug, 6 octo
 function guardian(i){
@@ -462,7 +462,7 @@ const ghost=mesh(scene,geo,lit({vertexColors:true,transparent:true}),false);ghos
 function newActors(r){
  for(const k in heroModels)heroModels[k].g.visible=false;
  hero=heroModels[r.p.type];hero.g.visible=true;
- hero.g.rotation.y=face(r.p.d);hero.spin=hero.gait=hero.lean=0;held=false;wardBreak=wardFade=0;
+ hero.g.rotation.y=face(r.p.d);hero.spin=hero.gait=hero.lean=hero.bump=0;held=false;wardBreak=wardFade=gone=0;nearSeen=r.nearAt;filmOff();for(const q of dashes)q.life=0;
  r.foes.forEach((e,i)=>{const f=foes[i];f.g.position.set(e.x,0,e.y);f.body.rotation.y=face(e.d);f.spin=0});
  for(const q of puffs)q.life=0
 }
@@ -580,7 +580,7 @@ const inRun=()=>state==='PLAYING'||state==='DEMO';
 const quick=()=>setting('motion')!=='second'; // version 1 movement and camera
 let gone=0; // 0..1, the runner shrinks away after a loss
 function drawRound(r,t,dt){
- const p=r.p,moving=state==='PLAYING'&&p.moving,q=hero;
+ const p=r.p,moving=(inRun()||replaying(r))&&p.moving,q=hero;
  q.gait+=((moving?1:0)-q.gait)*(1-Math.exp(-dt*16));if(moving)q.step+=dt*14;
  const g=q.gait,s=Math.sin(q.step),turned=Math.abs(Math.sin((face(p.d)-q.g.rotation.y)/2));
  q.g.position.set(p.x,state==='WON'?Math.abs(Math.sin(r.end*8))*.35*Math.min(1,r.end*4):0,p.y);
@@ -607,8 +607,8 @@ function drawRound(r,t,dt){
  const phased=p.type===3&&p.active>0,m=hero.material;
  if(m.transparent!==phased){m.transparent=phased;m.needsUpdate=true}
  m.opacity=phased?.58:1;
- hero.g.visible=!(p.safe>0&&state==='PLAYING'&&Math.sin(r.time*32)<-.1);
- hero.g.scale.setScalar(state==='LOST'?1-smooth(r.end*1.5)*.99:1+p.flash*.6);
+ hero.g.visible=!(p.safe>0&&inRun()&&Math.sin(r.time*32)<-.1);
+ hero.g.scale.setScalar(state==='LOST'?1-smooth(gone)*.99:1+p.flash*.6);
  const drop=1.05-q.body.position.y*1.8;shade.count=0;put(shade,p.x,.02,p.y+.04,drop,1,drop);
  const aura=setting('aura');
  r.foes.forEach((e,i)=>{
@@ -634,7 +634,85 @@ function drawRound(r,t,dt){
   const [x,y]=point(f.n),v=Math.min(1,f.age/.72);
   placeGem(prize,24+(x-24)*v,2.1+(.65-2.1)*v+Math.sin(Math.PI*v)*3,16+(y-16)*v,[...r.used].indexOf(f.n),t);prize.beam.visible=true;prize.base.visible=false
  }
- drawShield(r,t,dt)
+ drawShield(r,t,dt);drawNear(r,dt)
+}
+// near miss: streaks rush past the runner on the guardian's side
+const streaks=swarm(geo,14),dashes=Array.from({length:14},()=>({x:0,y:0,z:0,dx:0,dy:0,life:0}));
+let nearSeen;
+function drawNear(r,dt){
+ if(r.nearAt!==nearSeen){
+  nearSeen=r.nearAt;
+  if(nearSeen!=null){
+   const p=r.p,[dx,dy]=dirs[p.d],e=r.foes.reduce((a,b)=>distance(p,b)<distance(p,a)?b:a),side=(e.x-p.x)*-dy+(e.y-p.y)*dx<0?-1:1;
+   dashes.forEach((q,i)=>{
+    const out=side*(.32+Math.random()*.25),on=.9+Math.random()*.7;
+    q.x=p.x+dx*on-dy*out;q.y=p.y+dy*on+dx*out;q.z=.15+Math.random()*.9;q.dx=-dx*(5+Math.random()*4);q.dy=-dy*(5+Math.random()*4);q.life=1+i*.03
+   })
+  }
+ }
+ streaks.count=0;
+ for(const q of dashes){
+  if(q.life<=0)continue;
+  q.life-=dt*2.8;q.x+=q.dx*dt;q.y+=q.dy*dt;
+  const k=Math.max(0,Math.min(1,q.life*1.6)),long=.62*k,thin=.035*k;
+  streaks.setColorAt(streaks.count,mixer.set(streaks.count%3?'#ffe08a':'#ffffff'));
+  put(streaks,q.x,q.z,q.y,q.dx?long:thin,thin,q.dy?long:thin)
+ }
+ if(streaks.count){streaks.instanceMatrix.needsUpdate=true;streaks.instanceColor.needsUpdate=true}
+}
+
+// Replay of a catch: the last second again in slow motion, seen from above.
+const hasReplay=r=>typeof r.replay==='number',replaying=r=>hasReplay(r)&&r.replay<2;
+// a catch keeps the runner on screen until its replay is over
+const waitReplay=r=>r.trail?.length&&r.caught&&!r.shown&&!(r.replay>=1.75);
+const film={r:null,view:null,foe:0,x:0,y:0,away:9,from:0,to:0};
+const tracks=swarm(geo,220),trackDot={x:0,y:0,d:0};
+const catchMark=new THREE.Group();scene.add(catchMark);catchMark.visible=false;catchMark.position.y=.07;
+{
+ const red=light(THREE.MeshBasicMaterial,{color:'#ff3b4e',side:THREE.DoubleSide});
+ const ring=new THREE.Mesh(new THREE.RingGeometry(.62,.76,4,1),red);ring.rotation.set(-Math.PI/2,0,Math.PI/4);catchMark.add(ring);
+ for(const a of [-1,1]){const bar=new THREE.Mesh(geo,red);bar.scale.set(.8,.02,.14);bar.rotation.y=a*Math.PI/4;catchMark.add(bar)}
+}
+function filmOff(){film.r=film.view=null;tracks.count=0;catchMark.visible=false}
+function filmOn(r){
+ const T=r.trail,end=T[T.length-1],p=end.p,far=e=>Math.hypot(e.x-p.x,e.y-p.y);
+ film.r=r;film.to=end.t;film.from=Math.max(T[0].t,end.t-1);
+ film.foe=end.foes.reduce((b,e,i)=>far(e)<far(end.foes[b])?i:b,0);
+ // fit both paths in the picture
+ let x0=p.x,x1=p.x,y0=p.y,y1=p.y;
+ for(const s of T)for(const q of [s.p,s.foes[film.foe]]){x0=Math.min(x0,q.x);x1=Math.max(x1,q.x);y0=Math.min(y0,q.y);y1=Math.max(y1,q.y)}
+ film.x=p.x*.4+(x0+x1)*.3;film.y=p.y*.4+(y0+y1)*.3;film.away=Math.max(6.5,Math.min(14,4.5+Math.hypot(x1-x0,y1-y0)*.95));
+ film.view=Object.assign(Object.create(r),{p:Object.create(r.p),foes:r.foes.map(e=>Object.create(e))});
+ Object.assign(film.view.p,{flash:0,safe:0,bump:0,active:0});
+ catchMark.position.x=p.x;catchMark.position.z=p.y
+}
+// puts q where of(sample) was at time t
+function along(T,t,of,q){
+ let i=0;while(i<T.length-2&&T[i+1].t<t)i++;
+ const j=T[i+1]||T[i],a=of(T[i]),b=of(j),k=j.t>T[i].t?Math.max(0,Math.min(1,(t-T[i].t)/(j.t-T[i].t))):1;
+ q.x=a.x+(b.x-a.x)*k;q.y=a.y+(b.y-a.y)*k;q.d=(k<.5?a:b).d;return q
+}
+function drawTracks(T,t,color){
+ tracks.count=0;
+ [[s=>s.foes[film.foe],'#ffd23d'],[s=>s.p,color]].forEach(([of,c],who)=>{
+  let x=1e9,y=1e9;
+  for(let at=T[0].t;at<=t+1e-6&&tracks.count<(who?220:110);at+=1/60){
+   along(T,at,of,trackDot);if(Math.hypot(trackDot.x-x,trackDot.y-y)<.26)continue;
+   x=trackDot.x;y=trackDot.y;tracks.setColorAt(tracks.count,mixer.set(c));put(tracks,x+(who?.09:-.09),.05,y+(who?.09:-.09),.15,.04,.15)
+  }
+ });
+ if(tracks.count){tracks.instanceMatrix.needsUpdate=true;tracks.instanceColor.needsUpdate=true}
+}
+function replayView(r){
+ if(!hasReplay(r)||!r.trail?.length){if(film.r)filmOff();return r}
+ if(film.r!==r)filmOn(r);
+ const v=film.view,k=Math.max(0,Math.min(1,(r.replay-.1)/1.55)),t=film.from+(film.to-film.from)*(1-Math.pow(1-k,1.35));
+ along(r.trail,t,s=>s.p,v.p);v.p.moving=k>0&&k<1;
+ v.foes.forEach((e,i)=>{along(r.trail,t,s=>s.foes[i],e);const n=id(Math.round(e.x),Math.round(e.y));e.n=paths.has(n)?n:r.foes[i].n;e.next=null});
+ drawTracks(r.trail,t,heroes[r.p.type][2]);
+ // the mark jumps up at the moment of the catch
+ const late=r.replay-1.6;catchMark.visible=true;catchMark.scale.setScalar(.8+.08*Math.sin(r.replay*9)+(late>0?.8*Math.exp(-late*8):0));
+ return v
 }
 // The camera hangs behind the runner and swings round with a damped spring, so a turn starts and stops softly.
 // goal only changes when the runner's direction does. Cutting a corner does not move it.
@@ -643,6 +721,11 @@ const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 function follow(p,dt,snap){
  const s=swing;
  if(snap){s.d=p.d;s.at=s.goal=s.soft=Math.PI+wrap(face(p.d)-Math.PI);s.spin=0;return}
+ if(quick()){
+  // version 1: turns at once and settles. d=-1 lets the other camera take over from here
+  const step=wrap(face(p.d)-s.at)*(1-Math.exp(-dt*9));
+  s.at+=step;s.spin=dt?step/dt:0;s.soft=s.goal=s.at;s.d=-1;return
+ }
  // shortest way round, but keep going if it is already swinging that way
  if(p.d!==s.d){s.d=p.d;const lead=s.at+s.spin*.12;s.goal=lead+wrap(face(p.d)-lead)}
  // small steps give the same swing at any frame rate. a long way round has a top speed
@@ -657,21 +740,29 @@ const shotMenu=newShot({y:3.2,tilt:.26}),shotWide=newShot({away:22.7,tilt:.848})
 // same place as in version 1: 2.5 behind the runner, 3.45 up, looking 2.3 ahead at height .75
 const shotPlay=newShot({y:.75,ahead:2.3,away:Math.hypot(4.8,2.7),tilt:Math.atan2(2.7,4.8)});
 function blendShots(a,b,k){for(const i of shotKeys)shotNow[i]=a[i]+(b[i]-a[i])*k}
-let shot,shotTime=9,quake=0;
+const shotAbove=newShot({tilt:1.27,ahead:1.6});
+let shot,shotTime=9,quake=0,dropIn=false;
 function aimCamera(r,playing,t,dt){
  const now=playing?r:null,n=shotNow;
  if(now!==shot){
   // start from the current picture, and wait until cut() in js/ui.js has faded
   shotTime=shot===undefined?9:-.25;shot=now;Object.assign(shotFrom,n);shotFrom.turn=Math.PI+wrap(n.turn-Math.PI);
+  dropIn=playing&&!(r.ready>0); // no countdown, a demo round
   if(playing)follow(r.p,0,true)
  }
  shotTime+=dt;
  const tall=w<h?1.5:1;
  if(playing){
   follow(r.p,dt);shotPlay.x=r.p.x;shotPlay.z=r.p.y;shotPlay.turn=swing.at;shotWide.away=22.7*tall;
-  const near=smooth((2.2-r.ready)/2.1);
-  if(near<1){blendShots(shotFrom,shotWide,smooth(shotTime/1.15));blendShots(n,shotPlay,near)}else Object.assign(n,shotPlay);
-  shared.peek.value=near
+  const near=dropIn?smooth((shotTime+.25)/1.6):smooth((2.2-r.ready)/2.1);
+  if(dropIn)blendShots(shotFrom,shotPlay,near);
+  else if(near<1){blendShots(shotFrom,shotWide,smooth(shotTime/1.15));blendShots(n,shotPlay,near)}else Object.assign(n,shotPlay);
+  shared.peek.value=near;
+  if(hasReplay(r)&&film.r===r){
+   // glide up over the catch
+   const k=smooth(r.replay/.6);shotAbove.x=film.x;shotAbove.z=film.y;shotAbove.away=film.away*tall;shotAbove.turn=n.turn+.06*r.replay;
+   blendShots(n,shotAbove,k);shared.peek.value=near*(1-k)
+  }
  }else{
   // Saturn stays beside the logo
   const a=Math.sin(t*.1)*.5;shotMenu.turn=Math.PI+(w<h?a:a*.5-.32);shotMenu.away=20.7*tall;blendShots(shotFrom,shotMenu,smooth(shotTime/2.2));
@@ -688,7 +779,7 @@ function aimCamera(r,playing,t,dt){
 // more fog per crystal, gone at 9
 let thick=0;
 function fogUp(r,playing,dt,snap){
- const want=!r||!playing||!setting('fog')||r.taken>=9?0:r.taken/8;
+ const want=!r||!playing||!setting('fog')||r.taken>=9?0:r.taken/8*(replaying(r)?.4:1);
  thick=snap?want:thick+(want-thick)*(1-Math.exp(-dt*(want<thick?3.5:1.4)));
  // clear circle around the runner, in tiles
  const near=11-8.2*thick,far=1/((1-thick)/60+thick/8.5);
@@ -706,6 +797,7 @@ function menuArt(t){
   const c=$('.mascot')?.getContext('2d');if(!c)return;c.clearRect(0,0,300,160);sprite(c,0,169,82,120,t,0,true)
  }else document.querySelectorAll('.card canvas').forEach((c,i)=>{
   i=roster[i];
+  if(typeof heroPortrait==='function')return heroPortrait(c,i,t);
   const k=c.getContext('2d');k.clearRect(0,0,200,200);sprite(k,i,109,95,148,t)
  })
 }
@@ -714,53 +806,50 @@ const alarm=document.createElement('div');
 alarm.style.cssText='position:fixed;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 14vmin 3vmin #ff1744';
 document.body.append(alarm);
 function alarmGlow(t){
- const d=state==='PLAYING'&&round?round.danger||0:0;
+ // with r.beat the menus draw their own pulse
+ const d=state==='PLAYING'&&round&&round.beat==null?round.danger||0:0;
  alarm.style.opacity=d*(.6+.4*Math.sin(t*(6+10*d)))
 }
-let rise=1,glow=0;
+let rise=1,glow=0,warm=false;
 const stepGap=Math.PI/14; // match the leg speed
 function render(t){
  alarmGlow(t);
  const dt=Math.min(.1,Math.max(0,t-last));last=t;
- const playing=document.body.classList.contains('playing'),r=round;
+ const inGame=document.body.classList.contains('playing'),playing=inGame||state==='DEMO',r=round;
  if(!r&&!paths.size)carve();
  document.body.dataset.runner=themeIndex();
  if(r&&shown!==r){shown=r;newActors(r);buildMaze();rise=0}
  else if(!built||painted!==themeIndex())buildMaze();
  // the walls of a new maze rise out of the floor, under the fade of cut() in js/ui.js
  if(state!=='PAUSED')rise=Math.min(1,rise+dt*1.4);
- if(quick()){
-  // version 1: turns at once and settles. d=-1 lets the other camera take over from here
-  const step=wrap(face(p.d)-s.at)*(1-Math.exp(-dt*9));
-  s.at+=step;s.spin=dt?step/dt:0;s.soft=s.goal=s.at;s.d=-1;return
- }
  maze.scale.y=Math.max(.02,smooth(rise));
  const paused=state==='PAUSED',clock=paused?r.time:t;
  actors.visible=shade.visible=!!r;
- if(!r){shown=null;prize.g.visible=false;shieldItem.g.visible=ward.visible=halo.visible=false;bits.count=shards.count=dust.count=0;flash.intensity=0}
- if(!playing){
-  menuArt(t);
+ if(!r){shown=null;prize.g.visible=false;shieldItem.g.visible=ward.visible=halo.visible=false;bits.count=shards.count=dust.count=streaks.count=0;filmOff();flash.intensity=0}
+ const v=r?replayView(r):r; // what to draw: the round, or its last second again
+ if(!inGame){
+  if(state!=='DEMO')menuArt(t)
  }else{
-  drawMap(r,t);satchel(r);hud(r);
+  drawMap(v,t);satchel(r);hud(r);
   const count=state==='READY_COUNTDOWN',from=typeof panicAt==='function'?panicAt(r.level):45,panic=r.time>=from&&r.time<from+2;
   const banner=$('#banner');banner.textContent=count?Math.ceil(r.ready):panic?'PANIC MODE':'';banner.style.color=panic?'#ff4186':'#fff';
   // r.time stops at the end, add r.end
-  $('#pop').textContent=r.time+r.end-r.last<.8?'+'+r.combo*100+(r.combo>1?' ×'+r.combo:''):''
+  $('#pop').textContent=film.r&&replaying(r)?'REPLAY':r.time+r.end-r.last<.8?'+'+r.combo*100+(r.combo>1?' ×'+r.combo:''):''
  }
  // paused: only redraw after resize or a setting change
  if(paused&&!dirty)return;
  aimCamera(r,playing,t,paused?0:dt);
  if(r){
-  lamp.position.set(r.p.x,2,r.p.y);shared.focus.value.set(r.p.x,r.p.y);
-  drawRound(r,clock,paused?0:dt);drawShatter(r)
+  lamp.position.set(v.p.x,2,v.p.y);shared.focus.value.set(v.p.x,v.p.y);
+  drawRound(v,clock,paused?0:dt);drawShatter(r)
  }
  glow+=((playing?3:0)-glow)*(1-Math.exp(-dt*4));lamp.intensity=glow;shared.clock.value=clock;
- castAura(r,clock);fogUp(r,playing,dt,paused);
+ castAura(v,clock);fogUp(r,playing,dt,paused);
  trimMat.emissiveIntensity=.75+.08*Math.sin(clock*2);
  // a launch pad shrinks when the camera gets close to it
  for(const m of pads)m.scale.setScalar(Math.max(.001,smooth((Math.hypot(camera.position.x-m.position.x,camera.position.z-m.position.z)-2.2)/1.6)));
  camera.updateMatrixWorld();
  for(const s of scenery)s.frame?.(clock,paused?0:dt,r,thick);
+ if(!warm){warm=true;renderer.compile(scene,camera)} // no shader hiccups later
  renderer.render(scene,camera);dirty=false
 }
-  if(typeof heroPortrait==='function')return heroPortrait(c,i,t);
