@@ -2,14 +2,30 @@ const screenEl=$('#screen'),dialog=$('dialog'),pad=n=>String(n).padStart(6,'0');
 const primary=(label,action)=>'<button class="primary" data-do="'+action+'"><i class="tri"></i>'+label+'</button>';
 const second=(label,action)=>'<button class="second" data-do="'+action+'">'+label+'</button>';
 const link=(label,action)=>'<button class="link" data-do="'+action+'">'+label+'</button>';
+const calm=matchMedia('(prefers-reduced-motion:reduce)');
+const fadeOut=(el,ms)=>el.animate([{opacity:1},{opacity:0}],{duration:ms,easing:'ease-out',fill:'forwards'});
+// keep the last frame on top and fade it, hides the camera jump
+function cut(){
+ if(calm.matches)return;
+ const c=$('#cut');c.width=innerWidth;c.height=innerHeight;
+ renderer.render(scene,camera);c.getContext('2d').drawImage(canvas,0,0,c.width,c.height);fadeOut(c,320)
+}
+// the old page fades while the new one is already usable
+function leave(old){
+ if(!old||calm.matches)return;
+ const ghost=document.createElement('div');ghost.className='ghost';ghost.inert=true;
+ ghost.append(old);document.body.append(ghost);fadeOut(ghost,160).onfinish=()=>ghost.remove()
+}
 function page(html,game=false,tip=''){
+ leave(screenEl.querySelector('section'));
  dialog.close();document.body.classList.toggle('playing',game);
  $('#pause').hidden=$('#hud').hidden=$('footer').hidden=!game;
  $('#best').hidden=game;$('#record').textContent=pad(scores[0]?.score||0);
  screenEl.innerHTML=html?'<section>'+html+'</section>'+(tip?hint(tip):''):'';navFocus()
 }
 function menu(){
- state='MENU';round=null;level=1;
+ if(round)cut();
+ state='MENU';round=null;level=1;letters=[0,0,0];
  page('<canvas class="mascot" width="300" height="160"></canvas><canvas class="logo" aria-label="Pixel Panic" width="400" height="192"></canvas><div class="edition">&#9670; &nbsp;SPACE RUNNERS&nbsp; &#9670;</div><div class="tag">9 CRYSTALS. 60 SECONDS. ZERO MERCY.</div>'+primary('PLAY','select')+'<div class="more">'+second('FEATURES','features')+second('HOW TO PLAY','help')+'</div>',false,'home');
  logo($('.logo'))
 }
@@ -21,17 +37,20 @@ function pick(i){
  choice=i;document.querySelectorAll('.card').forEach(c=>{const on=Number(c.dataset.i)===i;c.classList.toggle('selected',on);c.setAttribute('aria-pressed',on)})
 }
 function start(){
- if(!read('templeSeen',false))return help(true);
+ if(!read('controlsSeen',false))return help(true);
  begin()
 }
 function begin(){
- save('templeSeen',true);round=fresh(choice);state='READY_COUNTDOWN';page('',true);fx('count')
+ cut();save('controlsSeen',true);
+ // same round again is one more try, a win or the menu starts from 1
+ const tries=round?.level===level?round.tries+1:1;
+ round=fresh(choice);round.tries=tries;state='READY_COUNTDOWN';page('',true);fx('count')
 }
 function popup(title,content,kind=''){
  dialog.className=kind;dialog.innerHTML='<h2>'+title+'</h2>'+content;if(!dialog.open)dialog.showModal();navFocus();dialog.scrollTop=0
 }
 function help(first=false){
- popup('HOW TO PLAY','<p>Collect <strong>9 crystals</strong> in 60 seconds and dodge the guardians. Two crystals are out at a time. Every crystal thickens the fog.</p><p><strong>One shield</strong> appears each round. Pick it up and it blocks one hit.</p>'+hint('help')+primary(first?'READY':'GOT IT',first?'begin':'close'))
+ popup('HOW TO PLAY','<p>Collect <strong>9 crystals</strong> in 60 seconds and dodge the guardians. Only one crystal is out at a time, grab it to launch the next. Every crystal thickens the fog.</p><p><strong>One shield</strong> appears each round. Pick it up and it blocks one hit.</p>'+hint('help')+primary(first?'READY':'GOT IT',first?'begin':'close'),'guide')
 }
 let before;
 function pause(){
@@ -54,17 +73,20 @@ function board(){
  dialog.insertAdjacentHTML('beforeend',link('Close','close')+hint('menu'));navFocus()
 }
 function result(){
- const win=state==='WON',late=!win&&round.time>=60;
- page('<h1 style="color:'+(win?'var(--ice)':'var(--pink)')+'">'+(win?'ROUND '+round.level+' CLEARED':late?'OUT OF TIME!':'THE PANIC GOT YOU!')+'</h1><b>'+pad(round.score)+'</b><p>'+(win?'':'ROUND '+round.level+'　')+'CRYSTALS　'+round.taken+' / 9</p>'+primary(win?'NEXT ROUND':'PLAY AGAIN','begin')+link('Main menu','menu'),false,'result');
+ cut();const win=state==='WON',late=!win&&round.time>=60;
+ page('<h1 style="color:'+(win?'var(--ice)':'var(--pink)')+'">'+(win?'ROUND '+round.level+' CLEARED':late?'OUT OF TIME!':'THE PANIC GOT YOU!')+'</h1><b>'+pad(round.score)+'</b><p>'+(win?'ON':'ROUND '+round.level+' ·')+' TRY '+round.tries+'</p><p>CRYSTALS　'+round.taken+' / 9</p>'+primary(win?'NEXT ROUND':'TRY AGAIN','begin')+link('Main menu','menu'),false,'result');
  screenEl.firstChild.className='result';
  // short wait so nobody skips this by mistake
- menuGuard=performance.now()+700;
- if(round.score>(scores[4]?.score??0))askInitials()
+ menuGuard=performance.now()+300;padRepeat=0;heldDirs.forEach(h=>h.old=true);
+ if(topFive(round))askInitials()
 }
 const letterSet='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 let letters=[0,0,0],slot=0;
+// a short board still needs a decent run
+const topFive=r=>r.taken>2&&r.score>(scores[4]?.score??0);
+const asking=()=>dialog.open&&!!$('#initials');
 function askInitials(){
- letters=[0,0,0];slot=0;
+ slot=0;
  popup(round.score>(scores[0]?.score||0)?'NEW BEST!':'TOP FIVE!','<p>ENTER YOUR INITIALS</p><div id="initials" tabindex="0" role="group" aria-label="Initials">'+letters.map((_,i)=>'<div><button tabindex="-1" data-do="letter" data-i="'+i*2+'" aria-label="Next letter">▲</button><b></b><button tabindex="-1" data-do="letter" data-i="'+(i*2+1)+'" aria-label="Previous letter">▼</button></div>').join('')+'</div>'+primary('SAVE','submit')+link('Skip','close')+hint('letters'));showLetters()
 }
 function showLetters(){document.querySelectorAll('#initials b').forEach((b,i)=>{b.textContent=letterSet[letters[i]];b.parentNode.classList.toggle('on',i===slot)})}
@@ -75,15 +97,15 @@ function moveLetter(d){
 }
 function typeLetter(c){letters[slot]=letterSet.indexOf(c);slot=Math.min(2,slot+1);showLetters()}
 function submit(){
- if(!$('#initials'))return;
+ if(!asking())return;
  scores.push({name:letters.map(i=>letterSet[i]).join(''),score:round.score});scores.sort((a,b)=>b.score-a.score);scores.length=Math.min(5,scores.length);
- save('scores',scores);$('#record').textContent=pad(scores[0].score);dialog.innerHTML='';closeBox()
+ save('scores',scores);$('#record').textContent=pad(scores[0].score);closeBox()
 }
 function label(q,s){let el=$(q);if(el.textContent!==s)el.textContent=s}
 function hud(r){
  let lv=difficulty(r.time).level;
  label('#clock','◷ '+Math.ceil(60-r.time)+'s');label('#count','◆ '+(r.taken)+'/9');label('#points',pad(r.score));
- label('#level','ROUND '+r.level+' · '+['WARMUP','HUNT','AMBUSH','PANIC MODE'][lv]);
+ label('#level','ROUND '+r.level+' · '+(state==='READY_COUNTDOWN'?'TRY '+r.tries:['WARMUP','HUNT','AMBUSH','PANIC MODE'][lv]));
  $('#clock').style.color=$('#level').style.color=lv===3?'#ff497d':'';
  const type=r.p.type,key=inputMode==='gamepad'?'Ⓐ':inputMode==='touch'?'TAP':'[SPACE]';
  label('#ability',type<2?'ALWAYS FAST':(type===2?'BOOST ':'PHASE ')+(r.p.active?'ACTIVE':r.p.cool?Math.ceil(r.p.cool)+'s':key));
@@ -108,18 +130,19 @@ dialog.oncancel=e=>{e.preventDefault();navBack()};
 // bring the pause menu back if the browser closes it
 dialog.onclose=()=>{if(state==='PAUSED'&&!dialog.open)pausedMenu()};
 let touch;
-screenEl.onpointerdown=e=>{if(!document.body.classList.contains("playing"))return;touch={x:e.clientX,y:e.clientY};screenEl.setPointerCapture(e.pointerId)};
+screenEl.onpointerdown=e=>{if(!document.body.classList.contains("playing"))return;if(touch)return;touch={id:e.pointerId,x:e.clientX,y:e.clientY};screenEl.setPointerCapture(e.pointerId)};
 screenEl.onpointermove=e=>{
- if(!touch||!['PLAYING','READY_COUNTDOWN'].includes(state))return;
+ if(touch?.id!==e.pointerId||!['PLAYING','READY_COUNTDOWN'].includes(state))return;
  let x=e.clientX-touch.x,y=e.clientY-touch.y;if(Math.hypot(x,y)<18)return;
  const d=Math.abs(x)>Math.abs(y)?x>0?0:2:y>0?1:3;
- // one turn per swipe direction
- if(d!==touch.d)steer(round.p,d);
- touch={x:e.clientX,y:e.clientY,d}
+ // keep dragging to turn again
+ steer(round.p,d);touch.x=e.clientX;touch.y=e.clientY
 };
-screenEl.onlostpointercapture=()=>touch=null;
+screenEl.onlostpointercapture=e=>{if(touch?.id===e.pointerId)touch=null};
 window.addEventListener('blur',pause);document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 matchMedia('(hover:none) and (pointer:coarse)').matches?setMode('touch',true):setMode('keyboard');
-menu();audioIcon();requestAnimationFrame(frame);requestAnimationFrame(padPoll);
+menu();audioIcon();
+// controller first, so a press counts in the same frame
+requestAnimationFrame(padPoll);requestAnimationFrame(frame);
 
 

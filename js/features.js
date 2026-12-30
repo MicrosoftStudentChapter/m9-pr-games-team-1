@@ -2,7 +2,7 @@
 const onOff=[[true,'ON'],[false,'OFF']];
 const mapStyles=[['radar','RADAR'],['full','FULL'],['off','OFF']];
 const featureGroups={
- Map:[['map','Style',mapStyles],['mapEnemies','Show enemies'],['mapCrystals','Show crystals'],['mapRotate','Rotate with runner']],
+ Map:[['map','Style',mapStyles],['mapEnemies','Show enemies'],['mapCrystals','Show crystals']],
  Display:[['fov','Field of view',[['normal','NORMAL'],['wide','WIDE'],['ultra','ULTRA']]],['quality','Graphics',[['high','HIGH'],['low','LOW']]]],
  World:[['aura','Red guardian light'],['fog','Crystal fog'],['astronauts','Astronauts'],['shake','Camera shake']],
  Sound:[['music','Music'],['sfx','Sound effects']]
@@ -27,7 +27,7 @@ function showFeatures(){
   const k=row.dataset.k,list=choicesOf(k),i=list.findIndex(([v])=>v===featureValue(k));
   row.querySelectorAll('i').forEach((el,j)=>el.classList.toggle('on',i===j));
   row.setAttribute('aria-label',row.firstChild.textContent+': '+(list[i]?.[1]||''));
-  row.classList.toggle('dim',k==='mapRotate'?setting('map')!=='radar':['mapEnemies','mapCrystals'].includes(k)&&setting('map')==='off')
+  row.classList.toggle('dim',['mapEnemies','mapCrystals'].includes(k)&&setting('map')==='off')
  })
 }
 function features(){

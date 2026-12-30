@@ -4,6 +4,9 @@
 #banner{top:24svh;font-size:clamp(44px,11svh,110px)}
 #pop{top:39svh;font-size:clamp(16px,3.4svh,30px);color:#fff}
 body:not(.playing) #banner,body:not(.playing) #pop{display:none}
-body:not(.playing) main{background:radial-gradient(circle,#001917e8,#032521b0 60%,#04232355)}
+/* dark only behind the text, so the space scene shows */
+main:before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse 46% 62% at 50% 56%,#070a24b8,#070a2480 55%,#070a2400);transition:opacity .25s}
+.playing main:before{opacity:0}
+section{position:relative}
 @media(max-width:740px) and (orientation:portrait){#map{top:12svh;bottom:auto;right:10px;width:46vw}}
 @media(max-height:500px){#map{width:150px;bottom:10svh}}
