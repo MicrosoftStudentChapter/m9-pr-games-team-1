@@ -7,14 +7,30 @@ function setMode(m,pointer=false){
  if(m===inputMode&&document.body.dataset.input)return;
  inputMode=m;document.body.dataset.input=m;prompts()
 }
-// held directions, newest last. the newest is steered again every frame
+// held directions, newest last. a press is turned into a map direction once,
+// so holding left makes one left turn and not circles
 const heldDirs=[];
-function hold(id,d){if(!heldDirs.some(h=>h.id===id))heldDirs.push({id,d})}
+function hold(id,key,pressed){
+ let h=heldDirs.find(h=>h.id===id);
+ if(h&&!pressed)return;
+ if(h)heldDirs.splice(heldDirs.indexOf(h),1);
+ heldDirs.push(h={id,done:true});
+ if(!pressed||!inPlay())return;
+ const p=round.p;expire();
+ h.d=worldDir(p,key);h.from=p.d;h.done=false;
+ steer(p,h.d);expire()
+}
+// after any turn the old presses mean nothing. running forward has nothing left to do
+function expire(){for(const h of heldDirs)if(h.from!==round.p.d||h.d===round.p.d)h.done=true}
 function drop(id){
  const i=heldDirs.findIndex(h=>h.id===id);if(i<0)return;
  heldDirs.splice(i,1);keepWish()
 }
-function keepWish(){if(heldDirs.length&&inPlay())steer(round.p,heldDirs.at(-1).d)}
+// steer the newest again every frame until it is taken
+function keepWish(){
+ if(!heldDirs.length||!inPlay())return;
+ expire();const h=heldDirs.at(-1);if(!h.done)steer(round.p,h.d)
+}
 // button hints for each device
 const cap=(t,c='')=>'<kbd class="'+c+'">'+t+'</kbd>',padA=cap('A','a'),padB=cap('B','b'),padX=cap('X','x'),padY=cap('Y','y'),dpad=cap('D-PAD');
 const howRow=(k,t)=>'<span>'+k+'</span><span>'+t+'</span>';
@@ -26,7 +42,7 @@ const hints={
   features:cap('↑ ↓')+'move'+cap('← →')+'change'+cap('ESC')+'back',
   letters:'Type, or use'+cap('↑ ↓ ← →')+cap('ENTER')+'save'+cap('ESC')+'skip',
   result:cap('ENTER')+'select'+cap('ESC')+'main menu',
-  help:howRow(cap('↑ ↓ ← →')+cap('WASD'),'Run that way')+howRow('Press early','Turns at the next opening')+howRow(cap('SPACE'),'Ability: Glitch boosts, Shadow phases')+howRow(cap('M'),'Change the map')+howRow(cap('P'),'Pause')
+  help:howRow(cap('W')+cap('↑'),'Run forward')+howRow(cap('A')+cap('D')+cap('← →'),'Turn at the next opening')+howRow(cap('S')+cap('↓'),'Turn around')+howRow('Press early','The turn waits for its opening')+howRow(cap('SPACE'),'Ability: Glitch boosts, Shadow phases')+howRow(cap('M'),'Change the map')+howRow(cap('P'),'Pause')
  },
  gamepad:{
   home:dpad+'move'+padA+'select'+padY+'features',
@@ -35,10 +51,10 @@ const hints={
   features:dpad+'move and change'+padB+'back',
   letters:dpad+'change letters'+padA+'save'+padB+'skip'+cap('START')+'try again',
   result:padA+'select'+padB+'main menu',
-  help:howRow(dpad,'Run that way')+howRow('Press early','Turns at the next opening')+howRow(padA,'Ability: Glitch boosts, Shadow phases')+howRow(padX,'Change the map')+howRow(cap('START'),'Pause')
+  help:howRow(dpad+'↑','Run forward')+howRow(dpad+'← →','Turn at the next opening')+howRow(dpad+'↓','Turn around')+howRow('Press early','The turn waits for its opening')+howRow(padA,'Ability: Glitch boosts, Shadow phases')+howRow(padX,'Change the map')+howRow(cap('START'),'Pause')
  },
  touch:{
-  help:howRow('Swipe','Run that way')+howRow('Swipe early','Turns at the next opening')+howRow('Tap the ability','Glitch boosts, Shadow phases')+howRow('Tap Ⅱ','Pause')
+  help:howRow('Swipe up','Run forward')+howRow('Swipe left or right','Turn at the next opening')+howRow('Swipe down','Turn around')+howRow('Swipe early','The turn waits for its opening')+howRow('Tap the ability','Glitch boosts, Shadow phases')+howRow('Tap Ⅱ','Pause')
  }
 };
 const hint=name=>'<div class="hint for-'+name+'" data-hint="'+name+'">'+(hints[inputMode][name]||'')+'</div>';
@@ -109,12 +125,11 @@ function navBack(){
 window.addEventListener('keydown',e=>{
  if(e.ctrlKey||e.metaKey||e.altKey)return;
  const k=e.key.toLowerCase(),d=keys[k];
- setMode('keyboard');unlock();if(d!=null)hold(k,d);
+ setMode('keyboard');unlock();if(d!=null)hold(k,d,!e.repeat);
  if(inPlay()){
   if(d!=null||k===' '||k==='escape')e.preventDefault();
   if(e.repeat)return;
-  if(d!=null)steer(round.p,d);
-  else if(k===' ')actions.ability();
+  if(k===' ')actions.ability();
   else if(k==='m')cycleMap();
   else if(k==='p'||k==='escape')pause();
   return
@@ -153,7 +168,7 @@ function padPoll(ms){
   const hit=now&~(padHeld[i]||0);padHeld[i]=now;
   // first press only wakes the controller
   if(!known||padSync){if(!known)padFound();if(now)padWake();padRepeat=0;continue}
-  for(const b in padSteer)now>>b&1?hold(i+':'+b,padSteer[b]):drop(i+':'+b);
+  for(const b in padSteer)now>>b&1?hold(i+':'+b,padSteer[b],hit>>b&1):drop(i+':'+b);
   if(hit){
    setMode('gamepad');padWake();padRepeat=0;
    for(const b of padButtons)if(hit>>b&1){
@@ -170,8 +185,7 @@ function padPoll(ms){
 function padPress(b){
  const d=padSteer[b];
  if(inPlay()){
-  if(d!=null)steer(round.p,d);
-  else if(b===0)actions.ability();
+  if(b===0)actions.ability();
   else if(b===2)cycleMap();
   else if(b===9)pause();
   return
