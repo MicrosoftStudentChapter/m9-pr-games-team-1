@@ -22,7 +22,7 @@ canvas.addEventListener('webglcontextrestored',()=>{warnScreen('');dirty=true});
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 const scene=new THREE.Scene();scene.background=new THREE.Color('#0b2f30');scene.fog=new THREE.Fog('#0b2f30',10,36);
-const camera=new THREE.PerspectiveCamera(80,1,.1,120);
+const camera=new THREE.PerspectiveCamera(62,1,.1,130);
 const sky=new THREE.HemisphereLight('#dfe6ff','#4a3f66',1.5);scene.add(sky);
 const sun=new THREE.DirectionalLight('#fff0d6',2.6);sun.position.set(4,17,1);sun.target.position.set(12,0,8);scene.add(sun,sun.target);
 Object.assign(sun.shadow.camera,{left:-17,right:17,top:14,bottom:-14,near:1,far:34});
@@ -37,7 +37,7 @@ const scenery=[];
 const spillData=new Uint8Array(W*H*4),spill=new THREE.DataTexture(spillData,W,H);
 const shared={
  spill:{value:spill},foes:{value:[0,1,2].map(()=>new THREE.Vector3())},aura:{value:0},
- clock:{value:0},high:{value:1},thick:{value:0},mist:{value:new THREE.Vector2(10,36)}
+ clock:{value:0},high:{value:1},thick:{value:0},mist:{value:new THREE.Vector2(10,36)},focus:{value:new THREE.Vector2(12,8)}
 };
 const reachTiles=7.5,cost=new Float32Array(W*H),queue=new Int16Array(W*H*2);
 function flood(e,channel){
@@ -63,7 +63,7 @@ function castAura(r,t){
 }
 
 // shared shader patch: red light, wall shading, fog
-// kind: 'tile' for the maze, 'sky' for things outside the station, '' for the rest.
+// kind: 'tile' for the maze, 'sky' for things outside the station, 'clear' for pickups (little fog), '' for the rest.
 const vertexTop=`#include <common>
 varying vec3 vW,vN;varying float vEmit;attribute float emit;`;
 const vertexEnd=`#include <fog_vertex>
@@ -74,7 +74,7 @@ a=instanceMatrix*a;b=mat3(instanceMatrix)*b;
 vW=(modelMatrix*a).xyz;vN=normalize(mat3(modelMatrix)*b);vEmit=emit;}`;
 const pieceTop=`#include <common>
 varying vec3 vW,vN;varying float vEmit;
-uniform sampler2D spill;uniform vec3 foes[3];uniform float aura,clock,high,thick;uniform vec2 mist;`;
+uniform sampler2D spill;uniform vec3 foes[3];uniform float aura,clock,high,thick;uniform vec2 mist,focus;`;
 const pieceLight=`
 float open=1.;vec3 reach=vec3(0.);
 #ifdef TILE
@@ -93,7 +93,7 @@ float heat=0.,core=0.;
 if(aura>0.)for(int i=0;i<3;i++){
  float r=i==0?reach.x:i==1?reach.y:reach.z;if(r<.004)continue;
  vec3 l=vec3(foes[i].x,.6,foes[i].z)-vW;float d=length(l.xz),side=.3+.9*max(dot(vN,normalize(l)),0.);
- float pool=1.7*exp(-d*d*1.5),wide=1.15*exp(-d*.24);
+ float pool=1.7*exp(-d*d*1.5),wide=.95*exp(-d*.24);
 #ifdef TILE
  if(vN.y>.5)side=vW.y>.5?.13:1.;
 #else
@@ -105,7 +105,7 @@ vec3 torch=vec3(1.,.012,.02)*heat+vec3(.7,.03,.02)*core;
 #ifdef TILE
 // dark corners
 if(vN.y>.5&&vW.y<.3)outgoingLight*=mix(.42,1.,smoothstep(.45,.95,open));
-else if(vN.y<.5)outgoingLight*=mix(.45,1.,smoothstep(0.,.75,vW.y));
+else if(vN.y<.5)outgoingLight*=mix(.45,1.,smoothstep(0.,.45,vW.y));
 else outgoingLight*=.5; // wall tops stay calm so the corridors stand out
 #endif
 outgoingLight+=diffuseColor.rgb*vEmit;
@@ -116,8 +116,12 @@ const pieceFog=`
 gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,.1+thick*.6);
 #else
 float puff=high>.5?sin(vW.x*1.3+clock*.5+sin(vW.z*.9-clock*.3)*1.7)*sin(vW.z*1.1-clock*.4+sin(vW.x*.7)*1.3):0.;
-float f=smoothstep(mist.x,mist.y,vFogDepth+puff*thick*1.5);
-f=max(f,thick*.3*(.55+.45*puff)*smoothstep(1.3,0.,vW.y)*smoothstep(1.5,5.,vFogDepth));
+// fog closes in around the runner, not around the camera
+float away=distance(vW.xz,focus),f=smoothstep(mist.x,mist.y,away+puff*thick*.8)*.93;
+f=max(f,thick*.3*(.55+.45*puff)*smoothstep(1.1,0.,vW.y)*smoothstep(1.5,4.,away));
+#ifdef CLEAR
+f*=.35;
+#endif
 gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,f);
 // red shows through fog
 gl_FragColor.rgb+=vec3(.75,.03,.03)*min(heat,1.2)*f*.6;
@@ -144,10 +148,10 @@ vEmissiveMapUv=vMapUv;
 function light(Type,options){
  const m=new Type({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false,...options});
  m.onBeforeCompile=s=>{
-  s.uniforms.mist=shared.mist;
-  s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying float vFar;').replace('#include <fog_vertex>','vFar=-mvPosition.z;');
+  s.uniforms.mist=shared.mist;s.uniforms.focus=shared.focus;
+  s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying float vFar;uniform vec2 focus;').replace('#include <fog_vertex>','vFar=distance(modelMatrix[3].xz,focus);');
   s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying float vFar;uniform vec2 mist;')
-   .replace('#include <opaque_fragment>','diffuseColor.a*=1.-.5*smoothstep(mist.x,mist.y,vFar);\n#include <opaque_fragment>')
+   .replace('#include <opaque_fragment>','diffuseColor.a*=1.-.3*smoothstep(mist.x,mist.y,vFar);\n#include <opaque_fragment>')
  };
  m.customProgramCacheKey=()=>'light';
  return m
@@ -293,22 +297,23 @@ function buildMaze(){
   const n=id(x,y),free=paths.has(n);
   for(let i=0;i<3;i++)spillData[n*4+i]=0;spillData[n*4+3]=free?255:0;
   if(free){put(floorMesh,x,-.1,y,1,.2,1);continue}
-  const top=!x||!y||x===W-1||y===H-1?1.4:1;
-  put(wallMesh,x,top/2,y,1,top,1);put(capMesh,x,top+.05,y,1,.1,1);
+  // low walls, so nobody disappears behind one
+  const top=!x||!y||x===W-1||y===H-1?.6:.55;
+  put(wallMesh,x,top/2,y,1,top,1);put(capMesh,x,top+.04,y,1,.08,1);
   // light strips along corridors
   dirs.forEach(([dx,dy])=>{
    if(x+dx<0||y+dy<0||x+dx>=W||y+dy>=H||!paths.has(id(x+dx,y+dy)))return;
    put(trimMesh,x+dx*.5,top+.01,y+dy*.5,dx?.035:1,.035,dy?.035:1);
-   if((x*5+y*11+dx)%9===0)put(trimMesh,x+dx*.52,.62,y+dy*.52,dx?.06:.12,.26,dy?.06:.12)
+   if((x*5+y*11+dx)%9===0)put(trimMesh,x+dx*.52,.34,y+dy*.52,dx?.06:.12,.2,dy?.06:.12)
   })
  }
  for(const m of [floorMesh,wallMesh,capMesh,trimMesh])m.instanceMatrix.needsUpdate=true;
  spill.needsUpdate=true
 }
 // launch pads: gold = start, teal = crystals
-const pads=[[0,'#ffcc45'],[24,'#4dffe3']].map(([x,c])=>mesh(maze,bake([
- [geo,.8,.3,.8,x,1.6,16,'#3a3d4e'],[geo,.6,.3,.6,x,1.85,16,'#565b70'],[geo,.84,.06,.84,x,1.72,16,c,.8],[geo,.32,.32,.32,x,2.1,16,c,1.6],
- [geo,.1,.5,.1,x-.3,2.05,16-.3,'#8b90a8'],[geo,.1,.5,.1,x+.3,2.05,16-.3,'#8b90a8']
+[[0,'#ffcc45'],[24,'#4dffe3']].map(([x,c])=>mesh(maze,bake([
+ [geo,.8,.3,.8,x,.9,16,'#3a3d4e'],[geo,.6,.3,.6,x,1.15,16,'#565b70'],[geo,.84,.06,.84,x,1.02,16,c,.8],[geo,.32,.32,.32,x,1.4,16,c,1.6],
+ [geo,.1,.5,.1,x-.3,1.35,16-.3,'#8b90a8'],[geo,.1,.5,.1,x+.3,1.35,16-.3,'#8b90a8']
 ])));
 
 // the cat in a space suit
@@ -326,15 +331,16 @@ function runner(type){
  ];
  for(const s of [-1,1])parts.push(
   [B,.1,.13,.08,s*.12,.94,0,fur,.35],[B,.05,.07,.02,s*.12,.93,.045,nose,.4],[B,.07,.09,.02,s*.09,.79,.145,eyes,type===3?1.4:0],[B,.025,.03,.02,s*.09+.015,.81,.155,'#ffffff',1],
-  [ball,.1,.18,.18,s*.33,.77,0,type===3?trim:nose,.4],
-  [B,.11,.24,.15,s*.27,.4,0,suit,e],[B,.13,.07,.17,s*.27,.36,0,trim,.4],[B,.12,.09,.16,s*.27,.25,.01,shade,e]);
+  [ball,.1,.18,.18,s*.33,.77,0,type===3?trim:nose,.4]);
  mesh(body,bake(parts),material);
- const legGeo=bake([[B,.15,.16,.17,0,.13,0,suit,e],[B,.17,.09,.23,0,.045,.02,shade,e],[B,.17,.03,.23,0,.1,.02,trim,.5]]);
- const legs=[-.11,.11].map(x=>{const m=mesh(body,legGeo,material);m.position.x=x;return m});
+ const legGeo=bake([[B,.15,.16,.17,0,-.11,0,suit,e],[B,.17,.09,.23,0,-.195,.02,shade,e],[B,.17,.03,.23,0,-.14,.02,trim,.5]]);
+ const legs=[-.11,.11].map(x=>{const m=mesh(body,legGeo,material);m.position.set(x,.24,0);return m});
+ const armGeo=bake([[B,.11,.24,.15,0,-.1,0,suit,e],[B,.13,.07,.17,0,-.14,0,trim,.4],[B,.12,.09,.16,0,-.25,.01,shade,e]]);
+ const arms=[-.27,.27].map(x=>{const m=mesh(body,armGeo,material);m.position.set(x,.5,0);return m});
  const tail=mesh(body,bake([[B,.08,.08,.24,0,.02,-.12,fur,.35],[B,.08,.2,.08,0,.1,-.24,fur,.35],[B,.09,.07,.09,0,.22,-.24,'#ffffff',.3]]),material);tail.position.set(0,.24,-.28);
  const glass=mesh(body,ball,new THREE.MeshPhongMaterial({color:'#9fc8ff',specular:'#ffffff',shininess:90,transparent:true,opacity:.2,depthWrite:false}),false);
  glass.scale.set(.68,.64,.64);glass.position.y=.81;
- return {g,body,tail,legs,material,glass}
+ return {g,body,tail,legs,arms,material,glass,gait:0,step:0,spin:0,lean:0}
 }
 // guardians: 4 meteor, 5 bug, 6 octo
 function guardian(i){
@@ -369,11 +375,11 @@ function guardian(i){
  const ring=mesh(g,new THREE.RingGeometry(.44,.54,20),light(THREE.MeshBasicMaterial,{color,opacity:.8,side:THREE.DoubleSide}),false);
  ring.rotation.x=-Math.PI/2;ring.position.y=.035;
  const halo=new THREE.Sprite(light(THREE.SpriteMaterial,{map:softDot,color:'#ff1408',opacity:.6}));halo.position.y=.6;halo.scale.setScalar(2.9);g.add(halo);
- return {g,body,ring,halo}
+ return {g,body,ring,halo,spin:0}
 }
 // crystals from the pixel art
 function gemModel([,shape,l,m,d]){
- const art=shapes[shape],colors={o:['#26102a',.1],w:['#ffffff',.9],l:[l,.7],m:[m,.65],d:[d,.6]},cells=[];
+ const art=shapes[shape],colors={o:[d,.15],w:['#ffffff',.9],l:[l,.7],m:[m,.65],d:[d,.6]},cells=[];
  art.forEach((row,j)=>[...row].forEach((s,i)=>{
   if(!colors[s])return;
   for(const z of s==='o'?[0]:[-1,0,1])cells.push([i-(row.length-1)/2,(art.length-1)/2-j,z,...colors[s]])
@@ -383,28 +389,30 @@ function gemModel([,shape,l,m,d]){
 const gemModels=crystals.map(gemModel);
 const flatRing=new THREE.RingGeometry(.3,.38,24);
 // pickup with halo, beam and ring
+const pickMat=lit({vertexColors:true},'clear');
 function pickup(geometry,beamWidth,beamHeight){
- const g=new THREE.Group(),m=mesh(g,geometry);scene.add(g);g.visible=false;
+ const g=new THREE.Group(),m=mesh(g,geometry,pickMat);scene.add(g);g.visible=false;
  const glare=new THREE.Sprite(light(THREE.SpriteMaterial,{map:softDot,opacity:.55}));glare.scale.setScalar(1.7);
  // beam is taller than the walls
  const beam=new THREE.Sprite(light(THREE.SpriteMaterial,{map:softBeam,opacity:.6}));beam.center.set(.5,0);beam.scale.set(beamWidth,beamHeight,1);
  const base=mesh(g,flatRing,light(THREE.MeshBasicMaterial,{opacity:.8,side:THREE.DoubleSide}),false);base.rotation.x=-Math.PI/2;
  g.add(glare,beam);return {g,m,glare,beam,base,mats:[glare.material,beam.material,base.material]}
 }
-const gems=Array.from({length:4},()=>pickup(gemModels[0],.75,5));
+// only one crystal is out at a time. its beam is tall, so it shows from far away
+const prize=pickup(gemModels[0],1.1,7.5);
 
 // shield pickup
 const shieldArt=['wwwwwwwww','wbbbibbbw','wbbbibbbw','wbiiiiibw','wbbbibbbw','wbbbibbbw','.wbbibbw.','..wbbbw..','...wbw...','....w....'];
 const shieldGeo=voxels(shieldArt.flatMap((row,j)=>[...row].flatMap((s,i)=>s==='.'?[]:
  (s==='b'?[0]:[-1,0,1]).map(z=>[i-4,4.5-j,z,{w:'#f2fbff',b:'#4aa8ff',i:'#ffffff'}[s],{w:.8,b:.55,i:1.1}[s]]))),.066);
 const bubble=opacity=>new THREE.ShaderMaterial({
- transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{power:{value:opacity},clock:shared.clock,mist:shared.mist},
- vertexShader:'varying vec3 n,e,p;void main(){vec4 m=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);e=-m.xyz;p=position;gl_Position=projectionMatrix*m;}',
- fragmentShader:`varying vec3 n,e,p;uniform float power,clock;uniform vec2 mist;
+ transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{power:{value:opacity},clock:shared.clock,mist:shared.mist,focus:shared.focus},
+ vertexShader:'varying vec3 n,e,p;varying float far;uniform vec2 focus;void main(){far=distance(modelMatrix[3].xz,focus);vec4 m=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);e=-m.xyz;p=position;gl_Position=projectionMatrix*m;}',
+ fragmentShader:`varying vec3 n,e,p;varying float far;uniform float power,clock;uniform vec2 mist;
 void main(){float rim=pow(1.-abs(dot(normalize(n),normalize(e))),2.2);vec3 c=fract(p*7.);
 float grid=step(.88,max(c.x,max(c.y,c.z))),wave=smoothstep(.12,0.,abs(fract(p.y*.9-clock*.5)-.5));
-gl_FragColor=vec4(vec3(.62,.87,1.),power*(rim*1.1+.05+grid*.1+wave*.12)*(1.-.4*smoothstep(mist.x,mist.y,length(e))));}`});
-const shieldItem=pickup(shieldGeo,1.7,6.5);
+gl_FragColor=vec4(vec3(.62,.87,1.),power*(rim*1.1+.05+grid*.1+wave*.12)*(1.-.4*smoothstep(mist.x,mist.y,far)));}`});
+const shieldItem=pickup(shieldGeo,1.3,3.2);
 for(const m of shieldItem.mats)m.color.set('#bfe8ff');
 const shieldShell=mesh(shieldItem.g,ball,bubble(.8),false);shieldShell.scale.setScalar(1.05);
 const ward=mesh(scene,ball,bubble(.7),false);ward.visible=false;
@@ -413,7 +421,7 @@ function drawShield(r,t,dt){
  const p=r.p,on=r.shield!=null,s=shieldItem;s.g.visible=on;
  if(on){
   const [x,y]=point(r.shield),up=.75+Math.sin(t*2.2)*.08;
-  s.g.position.set(x,up,y);s.m.rotation.y=Math.sin(t*1.4)*.9+yaw+Math.PI;s.base.position.y=.05-up;s.base.scale.setScalar(1.25+.12*Math.sin(t*3));s.beam.position.y=.3
+  s.g.position.set(x,up,y);s.m.rotation.set(-.6,Math.sin(t*1.4)*.7,0);s.base.position.y=.05-up;s.base.scale.setScalar(1.25+.12*Math.sin(t*3));s.beam.position.y=.3
  }
  if(held&&!p.shield&&p.safe>0){wardBreak=1;if(!(r.blast?.life>.3))shatter(r,p.x,p.y,'#c9efff')}
  held=!!p.shield;if(state!=='PAUSED')wardBreak=Math.max(0,wardBreak-dt*2.6);
@@ -427,10 +435,15 @@ function drawShield(r,t,dt){
 const actors=new THREE.Group();scene.add(actors);
 const heroModels={},foes=[0,1,2].map(i=>{const f=guardian(i);actors.add(f.g);return f});
 let hero,shown;
+// build all runners at the start, so no round begins with a hiccup
+for(const k of roster){const m=heroModels[k]=runner(k);m.g.visible=false;actors.add(m.g)}
+const ghost=mesh(scene,geo,lit({vertexColors:true,transparent:true}),false);ghost.visible=false; // keeps the see-through shader ready
 function newActors(r){
  for(const k in heroModels)heroModels[k].g.visible=false;
- hero=heroModels[r.p.type]??=runner(r.p.type);actors.add(hero.g);hero.g.visible=true;
- hero.g.rotation.y=face(r.p.d);held=false;wardBreak=0
+ hero=heroModels[r.p.type];hero.g.visible=true;
+ hero.g.rotation.y=face(r.p.d);hero.spin=hero.gait=hero.lean=0;held=false;wardBreak=0;
+ r.foes.forEach((e,i)=>{const f=foes[i];f.g.position.set(e.x,0,e.y);f.body.rotation.y=face(e.d);f.spin=0});
+ for(const q of puffs)q.life=0
 }
 // blob shadows
 const shade=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({map:softDot,color:'#000000',transparent:true,opacity:.75,depthWrite:false,fog:false}),4);
@@ -462,16 +475,44 @@ function drawShatter(r){
  }
 }
 const none=[];
+// small dust puffs behind the runner
+const puffs=Array.from({length:32},()=>({x:0,y:0,z:0,vx:0,vy:0,life:0,size:0}));
+const dust=new THREE.InstancedMesh(geo,new THREE.MeshBasicMaterial({color:'#dfe6ff',transparent:true,opacity:.5,depthWrite:false,fog:false}),puffs.length);
+dust.count=0;dust.frustumCulled=false;scene.add(dust);
+let nextPuff=0,puffGap=0;
+function puff(p,num,wide){
+ const [dx,dy]=dirs[p.d];
+ for(let i=0;i<num;i++){
+  const q=puffs[nextPuff++%puffs.length],a=(Math.random()-.5)*wide,b=(Math.random()-.5)*wide;
+  q.x=p.x-dx*.22+a*.2;q.y=p.y-dy*.22+b*.2;q.z=.06;q.vx=-dx*.7+a;q.vy=-dy*.7+b;q.life=1;q.size=.13+Math.random()*.1
+ }
+}
+function drawDust(dt){
+ dust.count=0;
+ for(const q of puffs){
+  if(q.life<=0)continue;
+  q.life-=dt*2.4;q.x+=q.vx*dt;q.y+=q.vy*dt;q.z+=dt*.45;
+  const s=q.size*Math.sin(Math.PI*Math.max(.02,q.life))*1.3;put(dust,q.x,q.z,q.y,s,s,s)
+ }
+ dust.instanceMatrix.needsUpdate=true
+}
 
 // size, fov, quality. redraws once if paused
 let w,h,dirty=true;
-const views={normal:68,wide:80,ultra:92},tallViews={normal:82,wide:92,ultra:100};
+// Camera lens. The field of view setting is how many tiles fit across the screen.
+const pitch=.71,slope=.88; // camera tilt, and the angle at which it sees the runner
+const spans={normal:12,wide:15,ultra:18},tallSpans={normal:8.5,wide:10,ultra:12.5};
+let span=15,reach=10,wideReach=30;
 function resize(){
  w=innerWidth;h=innerHeight;const high=setting('quality')!=='low';
  renderer.setPixelRatio(high?Math.min(devicePixelRatio,2):Math.min(devicePixelRatio,1)*.75);
  renderer.setSize(w,h,false);
  canvas.style.width=w+'px';canvas.style.height=h+'px';
- camera.aspect=w/h;camera.fov=(w<h?tallViews:views)[setting('fov')]||(w<h?92:80);camera.updateProjectionMatrix();
+ camera.aspect=w/h;camera.updateProjectionMatrix();
+ const v=Math.tan(camera.fov*Math.PI/360)*2,tall=w<h;
+ span=(tall?tallSpans:spans)[setting('fov')]||(tall?10:15);
+ // distance to the runner, and to the middle of the maze when all of it is shown
+ reach=Math.max(span/(v*camera.aspect),7)/Math.cos(slope-pitch);wideReach=Math.max(28/(v*camera.aspect),20/v);
  shared.high.value=high?1:0;
  if(sun.castShadow!==high){sun.castShadow=high;if(!high){sun.shadow.map?.dispose();sun.shadow.map=null}}
  dirty=true
@@ -501,73 +542,133 @@ function updateParticles(r,dt){
  for(const p of r.particles){p.x+=dt*p.vx;p.y+=dt*p.vy;p.z=Math.max(.05,p.z+dt*p.vz);p.vz-=dt*7}
 }
 const face=d=>Math.atan2(dirs[d][0],dirs[d][1]);
-const ease=(from,to,k)=>from+Math.atan2(Math.sin(to-from),Math.cos(to-from))*k;
-let yaw=0,last=0;
-const eye=new THREE.Vector3(),look=new THREE.Vector3(),proj=new THREE.Vector3();
+const yaw=Math.PI; // the camera always looks north, so up on the screen is -z
+let last=0;
+const smooth=k=>(k=Math.max(0,Math.min(1,k)),k*k*k*(k*(k*6-15)+10));
+// Turns quickly without a jerk. o keeps the turning speed in o.spin.
+function turnTo(o,from,to,speed,dt){
+ const c=-Math.atan2(Math.sin(to-from),Math.cos(to-from)),e=Math.exp(-speed*dt),j=(o.spin+speed*c)*dt;
+ o.spin=(o.spin-speed*j)*e;return from-c+(c+j)*e
+}
 
 function placeGem(slot,x,height,z,k,t){
  slot.g.visible=true;slot.g.position.set(x,height,z);slot.m.geometry=gemModels[k];
- // swing, not a full spin
- slot.m.rotation.y=yaw+Math.PI+Math.sin(t*1.8+x)*.75;
- slot.base.position.y=.045-height;slot.m.scale.setScalar(1.3);slot.beam.position.y=.3; // the beam starts above the crystal
- for(const m of slot.mats)m.color.set(crystals[k][3])
+ // leans back to face the camera, swings a little
+ slot.m.rotation.set(-.6,Math.sin(t*1.8+x)*.6,0);
+ slot.base.position.y=.045-height;slot.m.scale.setScalar(1.6);slot.beam.position.y=.3; // the beam starts above the crystal
+ for(const m of slot.mats)m.color.set(crystals[k][3]);
+ // far away the light gets wider, brighter and whiter, so it can be found from anywhere
+ const f=Math.min(1,Math.hypot(x-shared.focus.value.x,z-shared.focus.value.y)/14),beat=.5+.5*Math.sin(t*4);
+ slot.beam.material.color.lerp(mixer.set('#ffffff'),.25+.3*f);slot.beam.material.opacity=.6+.4*f;slot.beam.scale.x=1+f*(.9+.4*beat);
+ slot.glare.material.opacity=.55+.4*f;slot.glare.scale.setScalar(1.9+f*(1.2+.5*beat))
 }
 function drawRound(r,t,dt){
- const p=r.p,moving=state==='PLAYING'&&p.moving;
- hero.g.position.set(p.x,0,p.y);hero.g.rotation.y=ease(hero.g.rotation.y,face(p.d),1-Math.exp(-dt*18));
- hero.body.position.y=moving?Math.abs(Math.sin(t*14))*.07:0;hero.body.rotation.x=moving?.1:0;
- hero.legs.forEach((l,i)=>{const s=moving?Math.sin(t*14+i*Math.PI):0;l.position.z=s*.12;l.position.y=Math.max(0,-s)*.04});
- hero.tail.rotation.y=Math.sin(t*(moving?12:3))*.35;
+ const p=r.p,moving=state==='PLAYING'&&p.moving,q=hero;
+ q.gait+=((moving?1:0)-q.gait)*(1-Math.exp(-dt*16));if(moving)q.step+=dt*14;
+ const g=q.gait,s=Math.sin(q.step),turned=Math.abs(Math.sin((face(p.d)-q.g.rotation.y)/2));
+ q.g.position.set(p.x,state==='WON'?Math.abs(Math.sin(r.end*8))*.35*Math.min(1,r.end*4):0,p.y);
+ q.g.rotation.y=turnTo(q,q.g.rotation.y,face(p.d),26,dt);
+ // lean into the turn, pitch forward while running
+ q.lean+=(Math.max(-.32,Math.min(.32,-q.spin*.03))*g-q.lean)*(1-Math.exp(-dt*18));
+ q.body.rotation.set(.17*g,s*.09*g,q.lean+Math.sin(t*2)*.02*(1-g));
+ q.body.position.y=Math.abs(Math.cos(q.step))*.09*g+Math.sin(t*3)*.012*(1-g);
+ q.legs.forEach((l,i)=>{const k=i?-s:s;l.rotation.x=-k*.95*g;l.position.y=.24+Math.max(0,k)*.05*g});
+ q.arms.forEach((l,i)=>{const k=i?-s:s;l.rotation.x=k*1.05*g;l.rotation.z=(i?1:-1)*(.1+.16*g)});
+ q.tail.rotation.set(.35*g,Math.sin(t*3)*.35*(1-g)+Math.sin(q.step*.5)*.6*g-q.lean,0);
+ // dust while running, more in a hard turn or a boost
+ if(moving){puffGap-=dt*(turned>.5?2.5:1)*(p.type===2&&p.active>0?2:1);if(puffGap<=0){puffGap=.085;puff(p,turned>.5?3:1,.7)}}
+ drawDust(dt);
  // phase = see-through, broken shield = blink
  const phased=p.type===3&&p.active>0,m=hero.material;
  if(m.transparent!==phased){m.transparent=phased;m.needsUpdate=true}
- m.opacity=phased?.4:1;
+ m.opacity=phased?.58:1;
  hero.g.visible=!(p.safe>0&&state==='PLAYING'&&Math.sin(r.time*32)<-.1);
- hero.g.scale.setScalar(state==='LOST'?Math.max(.01,1-r.end*1.6):1+p.flash*.8);
- shade.count=0;put(shade,p.x,.02,p.y,1.05,1,1.05);
+ hero.g.scale.setScalar(1.12*(state==='LOST'?1-smooth(r.end*1.5)*.99:1+p.flash*.6));
+ const drop=1.1-q.body.position.y*1.8;shade.count=0;put(shade,p.x,.02,p.y+.04,drop,1,drop);
  const aura=setting('aura');
  r.foes.forEach((e,i)=>{
-  const f=foes[i],pulse=Math.sin(t*9+i*2)*Math.sin(t*5.3+i);
-  f.g.position.set(e.x,0,e.y);f.body.position.y=Math.sin(t*6+i)*.05+.03;
-  f.body.rotation.y=ease(f.body.rotation.y,face(e.d),1-Math.exp(-dt*14));f.ring.visible=!!e.chase;
-  f.halo.visible=aura;f.halo.material.opacity=.55+.08*pulse;put(shade,e.x,.02,e.y,1,1,1)
+  const f=foes[i],o=f.g.position,b=f.body,pulse=Math.sin(t*9+i*2)*Math.sin(t*5.3+i),k=1-Math.exp(-dt*28);
+  // small lag rounds off the corners
+  o.x+=(e.x-o.x)*k;o.z+=(e.y-o.z)*k;
+  b.rotation.y=turnTo(f,b.rotation.y,face(e.d),i===1?20:13,dt);
+  const lean=Math.max(-.3,Math.min(.3,-f.spin*.04));
+  if(i===0){ // meteor: heavy, rocks from side to side
+   b.position.y=.04+Math.abs(Math.sin(t*4))*.07;b.rotation.x=.1+Math.sin(t*8)*.05;b.rotation.z=lean+Math.sin(t*4)*.13
+  }else if(i===1){ // bug: low and twitchy
+   b.position.y=.03+Math.abs(Math.sin(t*15))*.035;b.rotation.x=.08;b.rotation.z=lean+Math.sin(t*15)*.05;b.position.x=Math.sin(t*7.5)*.03
+  }else{ // octo: floats and pulses like a jellyfish
+   const j=Math.sin(t*5);b.position.y=.12+j*.08;b.scale.set(1-j*.06,1+j*.09,1-j*.06);b.rotation.x=.12;b.rotation.z=lean
+  }
+  f.ring.visible=!!e.chase;f.ring.rotation.z=t*1.5;
+  f.halo.visible=aura;f.halo.material.opacity=.55+.08*pulse;put(shade,o.x,.02,o.z,1.05,1,1.05)
  });
  shade.instanceMatrix.needsUpdate=true;
- for(const s of gems)s.g.visible=false;
- let n=0;
- for(const g of r.gems){const [x,y]=point(g),s=gems[n++];placeGem(s,x,.7+Math.sin(t*3+x)*.09,y,[...r.used].indexOf(g),t);s.beam.visible=s.base.visible=true}
+ prize.g.visible=false;
+ for(const g of r.gems){const [x,y]=point(g);placeGem(prize,x,.7+Math.sin(t*3+x)*.09,y,[...r.used].indexOf(g),t);prize.beam.visible=prize.base.visible=true}
  for(const f of r.flights){
-  const [x,y]=point(f.n),v=Math.min(1,f.age/.72),s=gems[n++];
-  placeGem(s,24+(x-24)*v,2.1+(.65-2.1)*v+Math.sin(Math.PI*v)*3,16+(y-16)*v,[...r.used].indexOf(f.n),t);s.beam.visible=s.base.visible=false
+  const [x,y]=point(f.n),v=Math.min(1,f.age/.72);
+  placeGem(prize,24+(x-24)*v,1.5+(.65-1.5)*v+Math.sin(Math.PI*v)*3,16+(y-16)*v,[...r.used].indexOf(f.n),t);prize.beam.visible=true;prize.base.visible=false
  }
  drawShield(r,t,dt)
 }
-function chase(r,dt){
- const p=r.p;yaw=ease(yaw,face(p.d),1-Math.exp(-dt*9));
- const fx_=Math.sin(yaw),fz=Math.cos(yaw);
- eye.set(p.x-fx_*2.5,3.45,p.y-fz*2.5);look.set(p.x+fx_*2.3,.75,p.y+fz*2.3);
- if(r.ready>0){
-  const k=Math.pow(Math.min(1,r.ready/2.4),2);
-  eye.lerp(proj.set(12,17,23),k);look.lerp(proj.set(12,0,8),k)
+// The camera slides after the runner. Inside the slack it stays still, and it stops near the maze edges.
+const rig={x:12,z:8,vx:0,vz:0,tx:12,tz:8},slackX=.7,slackZ=.35;
+const within=(v,lo,hi)=>lo>hi?(lo+hi)/2:Math.max(lo,Math.min(hi,v));
+function slide(p,dt,snap){
+ const side=span/2-3.2;
+ rig.tx=within(within(rig.tx,p.x-slackX,p.x+slackX),side,W-1-side);
+ rig.tz=within(within(rig.tz,p.y-slackZ,p.y+slackZ),2.5,H-2.5);
+ if(snap){rig.x=rig.tx;rig.z=rig.tz;rig.vx=rig.vz=0;return}
+ for(const [k,v,to,speed] of [['x','vx',rig.tx,6.5],['z','vz',rig.tz,11]]){
+  // damped spring, gives the same path at any frame rate
+  const c=rig[k]-to,e=Math.exp(-speed*dt),j=(rig[v]+speed*c)*dt;
+  rig[k]=to+(c+j)*e;rig[v]=(rig[v]-speed*j)*e
  }
- camera.position.copy(eye);
- if(setting('shake')&&state!=='PAUSED'){
-  const shake=r.shake*.3;
-  camera.position.x+=Math.sin(r.time*47+r.end*90)*shake;camera.position.y+=Math.cos(r.time*61+r.end*70)*shake
+}
+// Poses: where the last shot ended, the whole maze, play view, menu view.
+const pose=()=>({at:new THREE.Vector3(),turn:new THREE.Quaternion()}),shotFrom=pose(),shotWide=pose(),shotPlay=pose(),shotMenu=pose(),shotFade=pose();
+const north=new THREE.Vector3(1,0,0),poser=new THREE.PerspectiveCamera();
+shotWide.turn.setFromAxisAngle(north,-1.08);shotPlay.turn.setFromAxisAngle(north,-pitch);
+let shot,shotTime=9,quake=0;
+function blendShots(a,b,k){camera.position.lerpVectors(a.at,b.at,k);camera.quaternion.slerpQuaternions(a.turn,b.turn,k)}
+function aimCamera(r,playing,t,dt){
+ const now=playing?r:null;
+ if(now!==shot){
+  // start from the current picture, and wait until cut() in js/ui.js has faded
+  shotTime=shot===undefined?9:-.25;shot=now;shotFrom.at.copy(camera.position);shotFrom.turn.copy(camera.quaternion);
+  if(playing)slide(r.p,0,true)
  }
- camera.lookAt(look);
+ shotTime+=dt;
+ if(!playing){
+  const a=Math.sin(t*.1)*.5,far=w<h?1.7:1.35;poser.position.set(12+Math.sin(a)*21*far,9.5*far,8+Math.cos(a)*19*far);poser.lookAt(12,3.4*far,8);
+  shotMenu.at.copy(poser.position);shotMenu.turn.copy(poser.quaternion);blendShots(shotFrom,shotMenu,smooth(shotTime/2.2));return
+ }
+ slide(r.p,dt);
+ shotPlay.at.set(rig.x,reach*Math.sin(slope),rig.z+reach*Math.cos(slope));
+ const near=smooth((2.2-r.ready)/2.1);
+ if(near<1){
+  shotWide.at.set(12,wideReach*Math.sin(1.08),8.2+wideReach*Math.cos(1.08));
+  blendShots(shotFrom,shotWide,smooth(shotTime/1.15));shotFade.at.copy(camera.position);shotFade.turn.copy(camera.quaternion);
+  blendShots(shotFade,shotPlay,near)
+ }else{camera.position.copy(shotPlay.at);camera.quaternion.copy(shotPlay.turn)}
+ // the shake eases in and only moves the camera, it never turns it
+ quake+=((setting('shake')?r.shake:0)-quake)*(1-Math.exp(-dt*14));
+ if(quake>.002){camera.position.x+=Math.sin(t*31)*quake*.22;camera.position.y+=Math.cos(t*37)*quake*.16}
 }
 // more fog per crystal, gone at 9
 let thick=0;
 function fogUp(r,playing,dt,snap){
  const want=!r||!playing||!setting('fog')||r.taken>=9?0:r.taken/8;
  thick=snap?want:thick+(want-thick)*(1-Math.exp(-dt*(want<thick?3.5:1.4)));
- // keep the station visible from far
- const back=playing&&r?Math.min(1,r.ready/2.4)*40:40;
- const near=10-7.4*thick+back,far=1/((1-thick)/38+thick/12)+back;
+ // clear circle around the runner, in tiles
+ const near=11-8.2*thick,far=1/((1-thick)/60+thick/8.5);
  shared.mist.value.set(near,far);shared.thick.value=thick;
- scene.fog.near=near;scene.fog.far=far;scene.fog.color.copy(fogClear).lerp(fogDense,thick);scene.background.copy(scene.fog.color)
+ // colours drift to the new theme
+ const k=fogReady?1-Math.exp(-dt*3):1;fogReady=true;
+ clearNow.lerp(fogClear,k);denseNow.lerp(fogDense,k);
+ scene.fog.color.copy(clearNow).lerp(denseNow,thick);scene.background.copy(scene.fog.color)
 }
+const clearNow=new THREE.Color(),denseNow=new THREE.Color();let fogReady=false;
 function menuArt(t){
  if(state==='MENU'){
   const c=$('.mascot')?.getContext('2d');if(!c)return;c.clearRect(0,0,300,160);sprite(c,0,169,82,120,t,0,true)
@@ -584,22 +685,24 @@ function alarmGlow(t){
  const d=state==='PLAYING'&&round?round.danger||0:0;
  alarm.style.opacity=d*(.6+.4*Math.sin(t*(6+10*d)))
 }
+let rise=1,glow=0;
 const stepGap=Math.PI/14; // match the leg speed
 function render(t){
  alarmGlow(t);
  const dt=Math.min(.1,Math.max(0,t-last));last=t;
- const playing=document.body.classList.contains('playing'),r=round;let snap=false;
+ const playing=document.body.classList.contains('playing'),r=round;
  if(!r&&!paths.size)carve();
  document.body.dataset.runner=themeIndex();
- if(r&&shown!==r){shown=r;buildMaze();newActors(r);yaw=face(r.p.d);snap=true}
+ if(r&&shown!==r){shown=r;newActors(r);buildMaze();rise=0}
  else if(!built||painted!==themeIndex())buildMaze();
+ // the walls of a new maze rise out of the floor, under the fade of cut() in js/ui.js
+ if(state!=='PAUSED')rise=Math.min(1,rise+dt*1.4);
+ maze.scale.y=Math.max(.02,smooth(rise));
  const paused=state==='PAUSED',clock=paused?r.time:t;
  actors.visible=shade.visible=!!r;
- if(!r){shown=null;for(const s of gems)s.g.visible=false;shieldItem.g.visible=ward.visible=halo.visible=false;bits.count=shards.count=0;flash.intensity=0}
+ if(!r){shown=null;prize.g.visible=false;shieldItem.g.visible=ward.visible=halo.visible=false;bits.count=shards.count=dust.count=0;flash.intensity=0}
  if(!playing){
   menuArt(t);
-  const a=Math.sin(t*.1)*.5;camera.position.set(12+Math.sin(a)*21,8.5,8+Math.cos(a)*19);camera.lookAt(12,3.2,8);
-  yaw=a+Math.PI
  }else{
   drawMap(r,t);satchel(r);hud(r);
   const count=state==='READY_COUNTDOWN',from=typeof panicAt==='function'?panicAt(r.level):45,panic=r.time>=from&&r.time<from+2;
@@ -609,15 +712,14 @@ function render(t){
  }
  // paused: only redraw after resize or a setting change
  if(paused&&!dirty)return;
+ aimCamera(r,playing,t,paused?0:dt);
  if(r){
-  if(playing){chase(r,dt);lamp.position.set(r.p.x,2,r.p.y)}
-  drawRound(r,clock,dt);drawShatter(r)
+  lamp.position.set(r.p.x,2,r.p.y);shared.focus.value.set(r.p.x,r.p.y);
+  drawRound(r,clock,paused?0:dt);drawShatter(r)
  }
- lamp.intensity=playing?3:0;shared.clock.value=clock;
- castAura(r,clock);fogUp(r,playing,dt,snap||paused);
+ glow+=((playing?3:0)-glow)*(1-Math.exp(-dt*4));lamp.intensity=glow;shared.clock.value=clock;
+ castAura(r,clock);fogUp(r,playing,dt,paused);
  trimMat.emissiveIntensity=.75+.08*Math.sin(clock*2);
- // hide a pad if it blocks the camera
- pads.forEach((m,i)=>m.visible=Math.hypot(camera.position.x-i*24,camera.position.z-16)>3.4);
  camera.updateMatrixWorld();
  for(const s of scenery)s.frame?.(clock,paused?0:dt,r,thick);
  renderer.render(scene,camera);dirty=false
