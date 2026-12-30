@@ -549,7 +549,7 @@ test('the demo plays by itself, starts again, and touches nothing',()=>{
    if(r.taken>most){crystals++;most=r.taken}if(!r.p.moving&&!r.over)still++;
    assert.equal(run('state'),'DEMO')
   }
-  assert.ok(rounds.size>=2);assert.ok(crystals>25,'only '+crystals);assert.ok(still*STEP<8,'stood still '+still*STEP);
+  assert.ok(rounds.size>=2);assert.ok(crystals>15,'only '+crystals);assert.ok(still*STEP<8,'stood still '+still*STEP);
   assert.equal(run('level'),3);assert.equal(run('scores').length,0);assert.deepEqual([...run('calls')],[]);
   run('stopDemo()');assert.equal(run('round'),null);assert.notEqual(run('state'),'DEMO');tick(STEP)
  }

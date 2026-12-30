@@ -2,7 +2,7 @@ const heroes=[
  ['Classic','Balanced movement','#ffda37',5.6],
  ['Cyber','Faster movement','#39f8ff',6.5],
  ['Glitch','Burst of speed','#ff529b',5.9],
- ['Shadow','Phase past guardians','#b088ff',5.7]
+ ['Shadow','Phase past guardians','#b088ff',5.9]
 ];
 // playable runners (index in heroes)
 const roster=[1,2,3];
