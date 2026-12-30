@@ -23,6 +23,7 @@ function visitorTime(d=new Date()){
 
 // new entries wait in the browser until they are in the file, also over a restart
 const queueKey='pixelpanic.space3d.queue',forgetKey='pixelpanic.space3d.forget';
+const boardKey='pixelpanic.space3d.scores3d'; // the top five, render3d.js adds the 3d
 // both throw when the browser gives us no storage, or when it is full
 const readQueue=()=>JSON.parse(localStorage.getItem(queueKey)||'[]');
 const writeQueue=q=>localStorage.setItem(queueKey,JSON.stringify(q));

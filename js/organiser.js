@@ -1,4 +1,4 @@
-// the page for the person who runs the stall: who signed up, is the Excel file fine, delete people.
+// the page for the person who runs the stall: who signed up, is the Excel file fine, clear the screen, delete people.
 // the PIN only keeps people who pass by out. the Excel file is open on the Desktop anyway,
 // and anyone who can use the developer tools of this browser gets past this page
 const pinCheck={rounds:600000,salt:'f75c5f4ff032ee8c44bea49a62fb5e19',hash:'1bd15ee1aa524185fe4d1313a5f0c7d46cf701d762cd5fc3e7f38c3467f16132'};
@@ -20,8 +20,8 @@ function countDown(){
 }
 let isOpen=false,asked='',idle,people=null;
 function lock(){
- isOpen=false;asked='';people=null;clearTimeout(idle);document.querySelector('main').hidden=true;el('lock').hidden=false;
- el('table').textContent=el('pin').value=el('lockerror').textContent='';
+ isOpen=false;asked='';people=null;showCleared=false;clearTimeout(idle);document.querySelector('main').hidden=true;el('lock').hidden=false;
+ el('table').textContent=el('board').textContent=el('pin').value=el('lockerror').textContent='';
  if(readTries().n)countDown();
  el('pin').focus()
 }
@@ -58,22 +58,48 @@ const show=()=>keeperJob(async()=>{
  el('cloud').textContent=keeper.cloud?'The Desktop of this laptop is copied to a cloud account, so the list is not only on this laptop. Turn that off for the Desktop to keep the promise on the sign up page.':'';
  el('waiting').textContent=waiting.length;draw()
 });
+// Cleared people are only off the screen, the Excel file keeps them. Saved as phone: games played by then,
+// so somebody who plays again shows up again. always stays off, for names nobody should see
+const clearedKey='pixelpanic.space3d.cleared',always=1e9;
+const stored=(k,none)=>{try{return JSON.parse(localStorage.getItem(k))??none}catch{return none}};
+const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{el('error').textContent='The browser could not save this.'}};
+const personKey=v=>cleanPhone(v.phone)||'name '+v.name;
+const isCleared=(v,map)=>Number(v.games||0)<=(map[personKey(v)]??-1);
+const boardWithout=gone=>store(boardKey,stored(boardKey,[]).filter(s=>!gone(s)));
+function clearOne(v){store(clearedKey,{...stored(clearedKey,{}),[personKey(v)]:always});boardWithout(s=>s.phone&&s.phone===cleanPhone(v.phone));draw()}
+function bringBack(v){const map=stored(clearedKey,{});delete map[personKey(v)];store(clearedKey,map);draw()}
+function clearScreen(){
+ const map=stored(clearedKey,{});
+ for(const v of people||[])map[personKey(v)]=Math.max(map[personKey(v)]??0,Number(v.games||0));
+ asked='';store(clearedKey,map);store(boardKey,[]);draw()
+}
+let showCleared=false;
+const button=(text,cls,f)=>{const b=make('button',text,cls);b.onclick=f;return b};
 function draw(){
- const list=people||[];
+ const everybody=people||[],map=stored(clearedKey,{}),list=everybody.filter(v=>!isCleared(v,map)),off=everybody.length-list.length;
  el('all').textContent=people?list.length:'?';el('today').textContent=people?list.filter(v=>v.at.startsWith(today())).length:'?';
- el('download').disabled=!list.length;el('empty').hidden=!people||!!list.length;
- el('table').replaceChildren(...[...list].reverse().map(v=>{
-  const tr=make('tr'),td=make('td'),phone=cleanPhone(v.phone);for(const t of [v.name,v.phone,v.best,v.last,v.games,v.at,v.played])tr.append(make('td',t));
-  if(phone)td.append(...confirming(phone,'DELETE','Delete '+v.name+'?',()=>remove(phone)));tr.append(td);return tr
+ el('download').disabled=!everybody.length;el('empty').hidden=!people||!!list.length;
+ el('empty').textContent=off?'Nobody new since the screen was cleared.':'Nobody has signed up yet.';
+ if(!off)showCleared=false;
+ el('table').replaceChildren(...[...showCleared?everybody:list].reverse().map(v=>{
+  const gone=isCleared(v,map),tr=make('tr','',gone?'off':''),td=make('td'),phone=cleanPhone(v.phone);for(const t of [v.name,v.phone,v.best,v.last,v.games,v.at,v.played])tr.append(make('td',t));
+  if(asked!==phone||!phone)td.append(gone?button('BRING BACK','',()=>bringBack(v)):button('CLEAR','',()=>clearOne(v)),' ');
+  if(phone)td.append(...confirming(phone,'DELETE FROM EXCEL','Delete '+v.name+' for good?',()=>remove(phone)));tr.append(td);return tr
  }));
- el('wipe').replaceChildren(...list.length?confirming('all','DELETE ALL','Delete all '+list.length+' and their scores for good?',()=>remove('')):[])
+ const board=stored(boardKey,[]);
+ el('board').replaceChildren(...board.map((s,i)=>{
+  const li=make('li');li.append(make('b',s.name),' '+s.score+' ',button('REMOVE','',()=>{store(boardKey,stored(boardKey,[]).filter((x,j)=>j!==i||x.name!==s.name));draw()}));return li
+ }));
+ el('noboard').hidden=!!board.length;
+ el('clear').replaceChildren(...list.length||board.length?confirming('clear','CLEAR THE SCREEN','Start fresh? The Excel file keeps everything.',clearScreen,'YES, CLEAR'):[],
+  ...off?[button(showCleared?'HIDE CLEARED':'SHOW CLEARED ('+off+')','',()=>{showCleared=!showCleared;draw()})]:[]);
+ el('wipe').replaceChildren(...everybody.length?confirming('all','DELETE ALL FROM EXCEL','Delete all '+everybody.length+' and their scores for good?',()=>remove('')):[])
 }
 // a button that asks once more in its own place
-function confirming(id,label,question,yes){
- const button=(text,cls,f)=>{const b=make('button',text,cls);b.onclick=f;return b};
- if(asked!==id)return [button(label,'bad',()=>{asked=id;draw();document.querySelector('[data-ask]')?.focus()})];
+function confirming(id,label,question,yes,yesLabel='YES, DELETE'){
+ if(asked!==id)return [button(label,id==='clear'?'go':'bad',()=>{asked=id;draw();document.querySelector('[data-ask]')?.focus()})];
  const no=button('KEEP','',()=>{asked='';draw()});no.dataset.ask='';
- return [make('span',question+' ','error'),button('YES, DELETE','bad',yes),document.createTextNode(' '),no]
+ return [make('span',question+' ','error'),button(yesLabel,'bad',yes),document.createTextNode(' '),no]
 }
 // out of the waiting entries, the game that runs now, and every file we ever used
 async function remove(phone){
@@ -87,6 +113,7 @@ async function remove(phone){
    }
    localStorage.setItem(forgetKey,phone||'all');localStorage.removeItem(forgetKey);
    writeQueue(phone?readQueue().filter(e=>e.phone!==phone):[])
+   boardWithout(s=>phone?s.phone===phone:true)
   }catch(e){trouble='Not deleted. '+(waitReasons[e.message]||waitReasons.write)}
  });
  await show();if(trouble)el('error').textContent=trouble

@@ -21,6 +21,7 @@ button:disabled{opacity:.45;cursor:default}
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:12px}
 .note{border-left:4px solid #ffcd39;padding-left:12px}
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #37306f;white-space:nowrap}th{color:var(--ice);font-size:15px}td:first-child{white-space:normal;overflow-wrap:break-word;min-width:150px;max-width:300px}td:last-child{text-align:right;white-space:normal}
+#board{margin:0;padding-left:1.6em}#board li{margin-bottom:8px}#board button{font-size:14px;padding:4px 9px;margin-left:10px}tr.off td{color:#9a92c4}
 header a{color:var(--ice);font-weight:bold;margin-right:14px}
 td button{font-size:14px;padding:5px 9px}
 </style></head><body>
@@ -30,7 +31,8 @@ td button{font-size:14px;padding:5px 9px}
 <section><div class="numbers"><div><span class="big" id="all"></span>signed up</div><div><span class="big" id="today"></span>today</div><div><span class="big" id="waiting"></span>entries waiting</div></div>
 <p id="link"></p><p class="note" id="cloud"></p>
 <div class="row"><button class="go" id="download">DOWNLOAD EXCEL</button><span>A spare copy. The real file on the Desktop is written by itself after every sign up and every game.</span></div></section>
-<section><h2>EVERYBODY</h2><div class="scroll"><table><thead><tr><th>Name</th><th>Phone</th><th>Best</th><th>Last</th><th>Games</th><th>Signed up</th><th>Last played</th><th></th></tr></thead><tbody id="table"></tbody></table></div><p id="empty">Nobody has signed up yet.</p>
-<div class="row" id="wipe" style="margin-top:16px"></div><p>Deleting takes people out of the Excel file. The daily copies in the folder "Space Runners backups" on the Desktop keep them until you delete those yourself.</p></section></main>
+<section><h2>TOP FIVE ON THE SCREEN</h2><ol id="board"></ol><p id="noboard">No scores on the screen.</p></section>
+<section><h2>EVERYBODY</h2><div class="row" id="clear"></div><p>Clearing takes people off this list and off the top five. The Excel file keeps all of them.</p><div class="scroll"><table><thead><tr><th>Name</th><th>Phone</th><th>Best</th><th>Last</th><th>Games</th><th>Signed up</th><th>Last played</th><th></th></tr></thead><tbody id="table"></tbody></table></div><p id="empty">Nobody has signed up yet.</p>
+<div class="row" id="wipe" style="margin-top:16px"></div><p>Deleting is different: it takes people out of the Excel file for good. The daily copies in the folder "Space Runners backups" on the Desktop keep them until you delete those yourself.</p></section></main>
 <script src="js/xlsx.js"></script><script src="js/signup.js"></script><script src="js/organiser.js"></script>
 </body></html>

@@ -27,11 +27,12 @@ function page(html,game=false,tip=''){
  screenEl.innerHTML=html?'<section>'+html+'</section>'+(tip?hint(tip):''):'';navFocus()
 }
 const boardRows=()=>scores.map(({name,score},i)=>'<li><b>'+(i+1)+'</b><span>'+esc(name)+'</span><i>'+pad(score)+'</i></li>').join('');
+const noScores='<li>NO SCORES YET. BE THE FIRST!</li>';
 // what people walking by see: the game playing itself and the top five
 function attract(){
  if(previous!==undefined)cut();
  clearVisitor();level=1;startDemo();
- page('<canvas class="logo" aria-label="Pixel Panic" width="400" height="192"></canvas>'+(eventInfo.name?'<div class="event">'+esc(eventInfo.name)+'</div>':'')+'<h2>TOP FIVE</h2><ol class="board">'+(boardRows()||'<li>NO SCORES YET. BE THE FIRST!</li>')+'</ol>',false,'stall');
+ page('<canvas class="logo" aria-label="Pixel Panic" width="400" height="192"></canvas>'+(eventInfo.name?'<div class="event">'+esc(eventInfo.name)+'</div>':'')+'<h2>TOP FIVE</h2><ol class="board">'+(boardRows()||noScores)+'</ol>',false,'stall');
  logo($('.logo'))
 }
 // opened through admin.html on the stall laptop. the list itself is behind the PIN
@@ -119,10 +120,18 @@ function addScore(name,who){
   if(mine.entry.score>=round.score)return 0;
   scores=scores.filter(s=>s!==mine.entry)
  }
- const entry={name,score:round.score};if(who)mine={who,entry};
+ const entry={name,score:round.score};
+ // so the organiser page can take this person off the board. never shown
+ if(who){entry.phone=who.phone;mine={who,entry}}
  scores.push(entry);scores.sort((a,b)=>b.score-a.score);scores.length=Math.min(5,scores.length);
  save('scores',scores);$('#record').textContent=pad(scores[0].score);return scores.indexOf(entry)+1
 }
+// the organiser page cleared something
+window.addEventListener('storage',e=>{
+ if(e.key!==boardKey)return;
+ scores=read('scores',[]);$('#record').textContent=pad(scores[0]?.score||0);
+ if(state==='DEMO'&&$('.board'))$('.board').innerHTML=boardRows()||noScores
+});
 const asking=()=>dialog.open&&!!$('#initials');
 function askInitials(){
  slot=0;
