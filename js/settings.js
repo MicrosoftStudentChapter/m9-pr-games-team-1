@@ -13,6 +13,7 @@ const settingDefaults={
  shake:true,         // camera shake
  astronauts:true,    // astronauts drifting around the station
  quality:'high',     // 'high' or 'low'
+ sky:'saturn',       // background, see skies in js3d/world.js
  fov:'wide'          // 'normal', 'wide' or 'ultra'
 };
 const settings={...settingDefaults,...read('settings',{})};
