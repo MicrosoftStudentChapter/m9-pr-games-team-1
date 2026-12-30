@@ -166,8 +166,10 @@ test('up, down, left and right mean the same whatever the heading',()=>{
   assert.ok((p.x-x)*dirs[d][0]+(p.y-y)*dirs[d][1]>.1)
  }
 });
-test('a turn pressed early waits for the opening and cuts the corner',()=>{
+const second=run=>run("settings.motion='second'");
+test('second motion: a turn pressed early waits for the opening and cuts the corner',()=>{
  const {run,r}=playing(4),{c,d,side,from,to}=junction(run),p=r.p,[cx,cy]=run('point')(c);
+ second(run);
  const time=early=>{
   place(run,p,from,c,d,.05);if(early)run('steer')(p,side);let near=9,t=0;
   while(!(p.d===side&&p.next===to&&p.progress>.6)){if(!early&&p.progress>.95)run('steer')(p,side);ticks(run,STEP);t++;near=Math.min(near,Math.hypot(p.x-cx,p.y-cy));assert.ok(t<200)}
@@ -176,9 +178,9 @@ test('a turn pressed early waits for the opening and cuts the corner',()=>{
  const smooth=time(true),tight=time(false);
  assert.ok(smooth.near>.15&&smooth.near<.4);assert.ok(smooth.t<tight.t)
 });
-test('a turn pressed a little late still works, much too late does not',()=>{
+test('second motion: a turn pressed a little late still works, much too late does not',()=>{
  const {run,r}=playing(4),{c,d,side,on,to}=junction(run),p=r.p;
- place(run,p,c,on,d,.25);run('steer')(p,side);ticks(run,STEP);assert.equal(p.d,side);assert.equal(p.next,to);
+ second(run);place(run,p,c,on,d,.25);run('steer')(p,side);ticks(run,STEP);assert.equal(p.d,side);assert.equal(p.next,to);
  ticks(run,.08);assert.equal(p.ox,0);assert.equal(p.oy,0);
  place(run,p,c,on,d,.5);run('steer')(p,side);ticks(run,STEP);assert.equal(p.d,d);assert.equal(p.wish,side)
 });
@@ -186,12 +188,12 @@ test('turning back is instant and the runner stops at a wall',()=>{
  const {run,r}=playing(5),{c,d,from}=junction(run),p=r.p;
  place(run,p,from,c,d,.4);const {x,y}=p,[dx,dy]=run('dirs')[d];
  run('steer')(p,(d+2)%4);ticks(run,STEP);assert.ok((p.x-x)*dx+(p.y-y)*dy<-.05);
- ticks(run,6);assert.equal(p.moving,false);assert.equal(run('graph')[p.n][p.d],null);
+ ticks(run,6);assert.equal(p.moving,false);assert.equal(p.stopped,true);assert.equal(run('graph')[p.n][p.d],null);
  assert.deepEqual([p.x,p.y],[...run('point')(p.n)])
 });
 // A hand made maze. The runner stands at start and faces d.
-function maze(rows,start,d,seed=1){
- const {run}=load({seed});run(`round=fresh(1);state='PLAYING';advanceEnemy=()=>{};for(const e of round.foes)e.x=e.y=-50`);
+function maze(rows,start,d,motion='first'){
+ const {run}=load();run(`settings.motion='${motion}'`);run(`round=fresh(1);state='PLAYING';advanceEnemy=()=>{};for(const e of round.foes)e.x=e.y=-50`);
  run(`paths.clear();for(const n in graph)delete graph[n];
  ${JSON.stringify(rows)}.forEach((row,y)=>[...row].forEach((c,x)=>{if(c==='.')paths.add(id(x,y))}));
  for(const n of paths)graph[n]=dirs.map(([dx,dy])=>n+dx+dy*W).map(v=>paths.has(v)?v:null)`);
@@ -213,20 +215,47 @@ test('keys follow the runner for all four headings',()=>{
   }
  }
 });
-test('two quick lefts go round the block, left then right makes an S',()=>{
- for(const d of headings)for(const early of [.9,.6,.4,.2])for(const gap of [1,4,9]){
-  const run2=(k1,k2)=>{
-   const m=maze(grid,[8,8],d);m.press(3);m.go(.1);m.until(p=>p.next!==null&&1-p.progress<=early&&m.run('point')(p.next).every(v=>v%2===0));
-   m.press(k1);m.go(gap*STEP);m.press(k2);const seen=[m.p.d];
-   for(let i=0;i<50;i++){m.go(STEP);if(seen.at(-1)!==m.p.d)seen.push(m.p.d)}
-   return seen.filter((v,i)=>i||v!==d).slice(0,2).join()
-  };
-  const say=`heading ${d} early ${early} gap ${gap}`,L=turned(d,3),R=turned(d,1),back=turned(d,2);
-  assert.equal(run2(2,2),[L,back].join(),'left left, '+say);
-  assert.equal(run2(0,0),[R,back].join(),'right right, '+say);
-  assert.equal(run2(2,0),[L,d].join(),'left right, '+say);
-  assert.equal(run2(0,2),[R,d].join(),'right left, '+say)
+const motions=['first','second'];
+// runs the grid with some keys and lists the headings after the first one
+function headingsOf(m,d,seconds){
+ const seen=[];let last=d;
+ for(let i=0;i<seconds/STEP;i++){m.go(STEP);if(m.p.d!==last)seen.push(last=m.p.d)}
+ return seen
+}
+const cross=p=>p.next!==null&&p.next%2===0&&Math.floor(p.next/25)%2===0;
+test('a double tap at one opening is one turn, wherever the taps land',()=>{
+ for(const motion of motions)for(const d of headings)for(const key of [0,2])for(let early=.95;early>.02;early-=.1)for(const gap of [1,4,9,13,17]){
+  const m=maze(grid,[8,8],d,motion);m.press(3);m.go(.1);m.until(p=>cross(p)&&1-p.progress<=early);
+  m.press(key);const seen=[];let last=d;
+  for(let i=0;i<70;i++){if(i===gap)m.press(key);m.go(STEP);if(m.p.d!==last)seen.push(last=m.p.d)}
+  assert.deepEqual(seen,[turned(d,key?3:1)],`${motion} heading ${d} early ${early.toFixed(2)} gap ${gap}`)
  }
+});
+test('a second left on purpose still works, also for the nearest lane',()=>{
+ for(const motion of motions)for(const d of headings)for(const wait of [.21,.27]){
+  const m=maze(grid,[8,8],d,motion);m.press(3);m.go(.1);m.press(2);m.until(p=>p.d!==d);
+  m.go(wait);m.press(2);assert.deepEqual(headingsOf(m,m.p.d,.4),[turned(d,2)],motion+' '+wait)
+ }
+});
+test('left then right soon after makes an S, right before the turn replaces it',()=>{
+ for(const motion of motions)for(const d of headings){
+  let m=maze(grid,[8,8],d,motion);m.press(3);m.go(.1);m.press(2);m.until(p=>p.d!==d);m.go(.03);m.press(0);
+  assert.deepEqual(headingsOf(m,m.p.d,.5),[d]);
+  m=maze(grid,[8,8],d,motion);m.press(3);m.go(.1);m.press(2);m.press(0);assert.deepEqual(headingsOf(m,d,.5),[turned(d,1)])
+ }
+});
+test('first motion turns exactly on tile centres, a press after the centre waits for the next opening',()=>{
+ for(const d of headings){
+  const m=maze(grid,[8,8],d);m.press(3);m.go(.1);m.press(2);
+  for(let i=0;i<200;i++){m.go(STEP);const p=m.p;assert.ok(Math.min(Math.abs(p.x-Math.round(p.x)),Math.abs(p.y-Math.round(p.y)))<1e-9);assert.equal(p.ox,0);if(i%60===30)m.press(i%4?0:2)}
+  const l=maze(grid,[8,8],d);l.press(3);l.until(p=>p.next!==null&&p.progress>.1);l.press(2);l.go(.2);assert.equal(l.p.d,d);l.go(.15);assert.equal(l.p.d,turned(d,3))
+ }
+});
+test('changing the motion works at once, also in the middle of a corner',()=>{
+ const m=maze(grid,[8,8],0,'second');m.press(3);m.go(.1);m.press(2);m.until(p=>p.d===3);assert.ok(Math.abs(m.p.ox)>.1);
+ m.run("settings.motion='first'");let {x,y}=m.p;
+ for(let i=0;i<20;i++){m.go(STEP);assert.ok(Math.hypot(m.p.x-x,m.p.y-y)<.11);({x,y}=m.p)}assert.equal(m.p.ox,0);
+ m.go(.1);m.press(0);m.until(p=>p.d===0);assert.equal(m.p.oy,0)
 });
 test('repeating left long before the opening still makes one turn, and right replaces it',()=>{
  const rows=['.........','.       .','.........'];
@@ -272,26 +301,26 @@ test('held keys turn once, never circle or flip, and an older held key does not 
    for(const [what,arg] of script){if(what==='go')for(let i=0;i<Math.round(arg/STEP);i++){k.go(STEP);if(out.at(-1)!==m.p.d)out.push(m.p.d)}else k[what](arg)}return out};
   assert.deepEqual(seen([['down',key],['go',1]]),[d,L]);
   assert.deepEqual(seen([['down',3],['go',.02],['down',key],['go',.02],['up',key],['go',.8]]),[d,L],'up held');
-  assert.deepEqual(seen([['go',.08],['down',key],['go',.04],['down',2-key],['up',2-key],['go',.8]]),[d,L,d],'first key still held');
-  assert.deepEqual(seen([['go',.08],['down',key],['go',.03],['up',key],['down',key],['go',.8]]),[d,L,back],'tap, then hold');
+  assert.deepEqual(seen([['go',.08],['down',key],['go',.04],['down',2-key],['up',2-key],['go',.8]]),[d,L],'first key still held');
+  assert.deepEqual(seen([['go',.08],['down',key],['go',.03],['up',key],['down',key],['go',.8]]),[d,L],'tap, then hold');
   assert.deepEqual(seen([['down',1],['go',.8]]),[d,back])
  }
- const m=maze(['.....','.   .','.....'],[1,2],0),k=keyboard(m);k.down(2);let last=m.p.d,flips=0;
- for(let i=0;i<400;i++){k.go(STEP);if(m.p.d===(last+2)%4)flips++;last=m.p.d}
- assert.equal(flips,0);assert.equal(m.p.moving,true)
 });
-test('a plain bend is followed smoothly, a fork stops the runner',()=>{
- const m=maze(['.....','.   .','.....'],[1,2],0);m.press(3);let {x,y}=m.p;
- for(let i=0;i<500;i++){m.go(STEP);assert.equal(m.p.moving,true);const s=Math.hypot(m.p.x-x,m.p.y-y);assert.ok(s>.05&&s<.11,'jump or stop '+s);({x,y}=m.p)}
- // facing the fork, left and right are the two ways out
- for(const [key,d] of [[2,3],[0,1],[1,2]]){
-  const f=maze(['    .','    .','.....','    .','    .'],[1,2],0);f.press(3);f.go(1.2);
-  assert.equal(f.p.moving,false);assert.deepEqual([f.p.x,f.p.y],[4,2]);
-  assert.equal(f.press(3),0);f.go(.1);assert.equal(f.p.moving,false);
-  f.press(key);f.go(.1);assert.equal(f.p.d,d);assert.equal(f.p.moving,true)
+test('no automatic bends: at a wall the runner stops, bounces and waits for the player',()=>{
+ for(const motion of motions){
+  for(const rows of [['.....','    .','    .'],['.....','    .','    .']]){
+   const m=maze(rows,[1,0],0,motion);m.press(3);m.until(p=>p.stopped);
+   assert.equal(m.p.moving,false);assert.equal(m.p.bump,1);assert.deepEqual([m.p.x,m.p.y],[4,0]);
+   m.go(.12);assert.ok(m.p.bump>0&&m.p.bump<1);m.go(.2);assert.equal(m.p.bump,0);m.go(1);assert.deepEqual([m.p.x,m.p.y,m.p.d],[4,0,0]);
+   m.press(2);assert.equal(m.p.bump,1,'no bounce at the closed side');m.go(.1);assert.equal(m.p.moving,false);
+   m.press(0);m.go(STEP);assert.equal(m.p.d,1);assert.equal(m.p.moving,true);assert.ok(m.p.y>0)
+  }
+  // a queued turn is taken at the corner without stopping, the wrong one is not
+  const q=maze(['.....','    .','    .'],[1,0],0,motion);q.press(3);q.go(.2);q.press(0);q.until(p=>p.d===1);assert.equal(q.p.stopped,false);assert.equal(q.p.bump,0);
+  const w=maze(['.....','    .','    .'],[1,0],0,motion);w.press(3);w.go(.2);w.press(2);w.go(1);assert.equal(w.p.stopped,true);assert.equal(w.p.d,0);
+  // down leads back out
+  w.press(1);w.go(.2);assert.equal(w.p.d,2);assert.equal(w.p.moving,true);assert.equal(w.p.stopped,false)
  }
- // a queued left is still a left after the bend
- const q=maze(['.....','    .',' ....','    .','    .'],[1,0],0);q.press(3);q.go(.3);q.press(2);q.until(p=>p.d===1);assert.equal(q.p.wish,0)
 });
 test('keys during the countdown: the last one counts and the runner sets off',()=>{
  for(const key of [0,2]){
@@ -317,11 +346,12 @@ test('any keys through worldDir: no jumps, always heading where the runner goes'
 });
 test('nothing carries over into a new round',()=>{
  const {run}=load({seed:3});
- run(`round=fresh(3);state='PLAYING';steer(round.p,1)`);const old=run('round');old.p.shield=true;old.p.shieldLeft=5;old.p.then=1;old.p.wish=2;run('activate(round.p)');ticks(run,14);
+ run(`round=fresh(3);state='PLAYING';steer(round.p,1)`);const old=run('round');old.p.shield=true;old.p.shieldLeft=5;old.mult=4;old.multLeft=1;old.p.wish=2;run('activate(round.p)');ticks(run,14);
  run('state="PLAYING";finish(false)');
  const r=run(`round=fresh(3)`),p=r.p;
  assert.notEqual(r.p,old.p);
- assert.deepEqual([p.wish,p.next,p.ox,p.oy,p.cool,p.active,p.safe,p.shield,p.moving,p.progress,p.shieldLeft,p.then,p.turned,p.after],[null,null,0,0,0,0,0,false,false,0,0,null,null,null]);
+ assert.deepEqual([p.wish,p.next,p.ox,p.oy,p.cool,p.active,p.safe,p.shield,p.moving,p.progress,p.shieldLeft,p.turned,p.side,p.stopped,p.bump],[null,null,0,0,0,0,0,false,false,0,0,null,null,false,0]);
+ assert.deepEqual([r.mult,r.multLeft,r.trail.length,r.replay,r.caught,r.beat],[1,0,0,null,false,0]);
  assert.deepEqual([r.time,r.taken,r.gems.size,r.flights.length,r.used.size,r.shield,r.combo],[0,0,0,0,0,null,0]);
  assert.ok(run('graph')[p.n][p.d]!=null);
  for(const e of r.foes)assert.ok(e.mode==='scatter'&&e.chase===false&&!e.flip&&e.plan===null&&!e.moving)
@@ -330,7 +360,7 @@ test('nine crystals win and raise the level once; quick pickups build a combo',(
  const {run,r}=playing();run('launch(round)');
  for(let k=1;k<=9;k++){
   ticks(run,.8);r.time=k;const n=[...r.gems][0],[x,y]=run('point')(n);Object.assign(r.p,{x,y,n,next:null,progress:0,moving:false});
-  ticks(run,STEP);assert.equal(r.taken,k);assert.equal(r.combo,k)
+  ticks(run,STEP);assert.equal(r.taken,k);assert.equal(r.mult,Math.min(k,5))
  }
  assert.equal(run('state'),'WON');assert.equal(run('level'),2);assert.equal(r.level,1);
  run('finish(true);finish(false)');assert.equal(run('state'),'WON');assert.equal(run('level'),2);
@@ -428,5 +458,99 @@ test('the bot plays full rounds without breaking a rule',()=>{
  const g=game();
  for(const type of [1,2,3])for(let i=0;i<8;i++){
   const out=play(g,type,1+i,i);assert.ok(out.time<=60&&out.taken<=9);assert.equal(out.win,out.taken===9)
+ }
+});
+test('each quick crystal raises the multiplier by one up to 5, four quiet seconds end it',()=>{
+ const {run,r}=playing(),paid=[];
+ for(let i=0;i<7;i++)paid.push(run('earn')(r,100));
+ assert.deepEqual(paid,[100,200,300,400,500,500,500]);assert.equal(r.score,2500);assert.equal(r.multLeft,1);
+ ticks(run,2);assert.ok(Math.abs(r.multLeft-.5)<1e-6);assert.equal(r.mult,5);
+ ticks(run,2.1);assert.equal(r.multLeft,0);assert.equal(r.mult,1);assert.equal(run('earn')(r,100),100)
+});
+// The runner goes d from a crossing, one guardian is put near it each tick.
+function pass(route,setup=''){
+ const {run,r}=playing(1,3);run(setup);const felt=[];run('buzz=k=>calls.push(k)');
+ const p=r.p,e=r.foes[0];for(const [x,y,ex,ey,d=0] of route){Object.assign(p,{x,y,d});Object.assign(e,{x:ex,y:ey});run('passes(round)')}
+ return {r,run,felt:[...run('calls')]}
+}
+test('slipping past a guardian is a near miss, once per pass',()=>{
+ const past=[[5,5,7,5],[5.8,5,7,5],[6.2,5,7,4],[7.5,5,7,3.9],[9,5,7,4]];
+ let {r,felt}=pass(past);
+ assert.equal(r.nearAt,r.time);assert.equal(r.nearPoints,50);assert.equal(r.score,50);assert.equal(r.multLeft,1);assert.deepEqual(felt,['near']);
+ assert.equal(pass([...past,...past]).r.score,50,'same guardian again at once');
+ // chased from behind, or going up to it and back again
+ assert.equal(pass([[5,5,3,5],[6,5,4.8,5],[7,5,5.8,5],[9,5,6,5]]).r.score,0);
+ assert.equal(pass([[5,5,7,5],[5.8,5,7,5],[5.7,5,6.9,5,2],[4.9,5,6.8,5,2]]).r.score,0);
+ assert.equal(pass(past,'round.p.safe=1').r.score,0);assert.equal(pass(past,'round.p.active=1').r.score,0)
+});
+test('the bot gets some near misses in real rounds, not dozens',()=>{
+ const g=game();let n=0;
+ for(let i=0;i<30;i++){let last=-10;play(g,1+i%3,1,i,{watch(r){if(r.nearAt!==last){last=r.nearAt;n++}}})}
+ assert.ok(n>5&&n<90,n+' in 30 rounds')
+});
+test('a catch is replayed for two seconds before the results, other endings are not',()=>{
+ const {run,r}=playing();ticks(run,4);assert.equal(r.trail.length,76);
+ touch(r);ticks(run,STEP);assert.equal(run('state'),'LOST');assert.equal(r.caught,true);
+ const t=r.trail.map(s=>s.t);assert.ok(t.every((v,i)=>!i||v>t[i-1]));assert.equal(t.at(-1),r.time);assert.ok(t.at(-1)-t[0]>2.4&&t.at(-1)-t[0]<2.7);
+ const end=r.trail.at(-1);assert.deepEqual([end.p.x,end.p.y,end.p.d],[r.p.x,r.p.y,r.p.d]);assert.equal(end.foes.length,3);assert.equal(end.foes[0].x,r.foes[0].x);
+ assert.equal(new Set(r.trail).size,76);
+ ticks(run,.3);assert.equal(r.replay,null);ticks(run,.2);let was=r.replay;assert.ok(was>=0&&was<.2);
+ ticks(run,1);assert.ok(Math.abs(r.replay-was-1)<.02);assert.equal(run('calls').length,0);assert.equal(run('state'),'LOST');
+ ticks(run,1);assert.equal(r.replay,null);assert.equal(r.shown,true);assert.deepEqual([...run('calls')],['result']);ticks(run,3);assert.equal(run('calls').length,1);
+ for(const how of ['round.time=59.99','finish(true)']){
+  const {run,r}=playing();run(how);ticks(run,.95);assert.equal(r.replay,null);assert.equal(r.shown,true);assert.equal(run('skipReplay()'),false)
+ }
+});
+test('a press skips the replay, but not in the first moment, and does it once',()=>{
+ const {run,r}=playing();assert.equal(run('skipReplay()'),false);
+ ticks(run,1);touch(r);ticks(run,STEP);assert.equal(run('skipReplay()'),true);assert.ok(!r.shown);
+ ticks(run,1.2);assert.equal(run('skipReplay()'),true);assert.equal(r.shown,true);assert.equal(r.replay,null);
+ assert.deepEqual([...run('calls')],['result']);assert.equal(run('skipReplay()'),false);ticks(run,3);assert.equal(run('calls').length,1)
+});
+test('heartbeats come faster when a guardian is closer, and are felt',()=>{
+ const beats=dist=>{
+  const {run,r}=playing();run('buzz=k=>calls.push(k)');let n=0,was=0;const e=r.foes[0];
+  for(let i=0;i<5/STEP;i++){e.x=r.p.x+dist;e.y=r.p.y;run('tick')(STEP);if(r.beat>was)n++;was=r.beat}
+  assert.equal(run('calls').filter(k=>k==='heart').length,n);return n
+ };
+ const far=beats(6),mid=beats(3.5),close=beats(1);assert.equal(far,0);assert.ok(mid>3&&close>mid*1.5)
+});
+test('vibration: crystal, shield, hit, caught and win, and nothing without buzz()',()=>{
+ const {run,r}=playing();run('buzz=k=>calls.push(k);warned=0;launch(round)');
+ let [x,y]=run('point(round.shield)');Object.assign(r.p,{x,y,n:r.shield});ticks(run,STEP);touch(r);ticks(run,STEP);away(r);
+ ticks(run,1.6);const n=[...r.gems][0]??r.flights[0].n;[x,y]=run('point')(n);Object.assign(r.p,{x,y,n,next:null,progress:0,moving:false});ticks(run,STEP);
+ touch(r);ticks(run,STEP);assert.deepEqual([...run('calls')].filter(k=>k!=='heart'),['shield','hit','crystal','caught'])
+});
+test('daily maze: the same all day for everybody, another one tomorrow and next round',()=>{
+ const look=(day,level,before='',seed=1)=>{
+  const {run}=load({seed});run(`settings.maze='daily';level=${level};${before}`);const random=run('Math.random');
+  const r=run(`round=fresh(1,new Date(${day}))`);run('launch(round)');assert.equal(run('Math.random'),random);
+  return JSON.stringify([[...run('paths')],r.p.n,r.p.d,r.foes.map(e=>e.n),r.shield,[...r.used]])
+ };
+ const today=look('2027,0,15,9',1);
+ assert.equal(look('2027,0,15,23,59',1,'',77),today);
+ assert.equal(look('2027,0,15,12',1,`for(let i=0;i<5;i++){round=fresh(3,new Date(2027,0,15));launch(round)}settings.maze='random';fresh(2);settings.maze='daily'`,5),today);
+ assert.equal(look('2027,0,15',1,`state='DEMO';fresh(1);state='MENU'`,9),today);
+ assert.notEqual(look('2027,0,16',1),today);assert.notEqual(look('2027,0,15',2),today);
+ const days=new Set();for(let d=1;d<=60;d++)days.add(look('2027,0,'+d,1+d%3));assert.equal(days.size,60)
+});
+test('random maze: another one every time, and Math.random is never replaced',()=>{
+ const {run}=load(),seen=new Set(),random=run('Math.random');
+ for(let i=0;i<30;i++){run('fresh(1)');seen.add(run('[...paths].join()'))}
+ assert.equal(seen.size,30);assert.equal(run('Math.random'),random);
+ assert.throws(()=>run(`using(()=>.5,()=>{throw Error('x')})`));assert.notEqual(run('rand()'),.5)
+});
+test('the demo plays by itself, starts again, and touches nothing',()=>{
+ for(const maze of ['daily','random']){
+  const {run}=load({seed:4});run(`settings.maze='${maze}';level=3;buzz=k=>calls.push('buzz '+k);save=()=>calls.push('save');startDemo()`);
+  assert.equal(run('state'),'DEMO');const tick=run('tick'),rounds=new Set();let crystals=0,still=0,most=0;
+  for(let i=0;i<150/STEP;i++){
+   tick(STEP);const r=run('round');if(!rounds.has(r)){rounds.add(r);most=0}
+   if(r.taken>most){crystals++;most=r.taken}if(!r.p.moving&&!r.over)still++;
+   assert.equal(run('state'),'DEMO')
+  }
+  assert.ok(rounds.size>=2);assert.ok(crystals>15,'only '+crystals);assert.ok(still*STEP<8,'stood still '+still*STEP);
+  assert.equal(run('level'),3);assert.equal(run('scores').length,0);assert.deepEqual([...run('calls')],[]);
+  run('stopDemo()');assert.equal(run('round'),null);assert.notEqual(run('state'),'DEMO');tick(STEP)
  }
 });

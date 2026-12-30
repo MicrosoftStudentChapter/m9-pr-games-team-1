@@ -74,11 +74,13 @@ function shieldFade(){
  [784,587,392].forEach((f,i)=>tone(f,.45,.03,i*.11,'sine',f*.94,echo));noise(.6,.015,'highpass',5000,0,1800,echo)
 }
 function fx(key,v=1,foe){
- if(!sfx||!ac||ac.state==='suspended')return; // else they all play at once later
+ if(state==='DEMO'||!sfx||!ac||ac.state==='suspended')return; // else they all play at once later
  if(key==='gem')return gem(v);
  if(key==='step')return step();
  if(key==='warn')return warn(v,foe);
  if(key==='shield')return shieldUp();
+ if(key==='bump'){tone(120,.1,.06,0,'sine',52);return noise(.06,.02,'lowpass',400)}
+ if(key==='near'){noise(.28,.06,'bandpass',900,0,4200,echo);return tone(660,.2,.04,.05,'sine',1320,echo)}
  if(key==='shieldbreak')return shieldBreak();
  if(key==='shieldend')return shieldFade();
  if(key==='shieldtick')return tone(988,.07,.02,0,'sine',880,echo);
@@ -91,7 +93,7 @@ function fx(key,v=1,foe){
 // Music builds after the 7th crystal, and again after the 8th.
 function musicTick(){
  if(!ac)return;
- const quiet=['PAUSED','WON','LOST'].includes(state);
+ const quiet=['PAUSED','WON','LOST','DEMO'].includes(state);
  if(quiet&&bed)hush();
  if(quiet||!music)return;
  const playing=state==='PLAYING',fast=playing&&round.time>=panicAt(round.level),{echo}=musicBed();

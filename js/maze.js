@@ -2,10 +2,26 @@ const dirs=[[1,0],[0,1],[-1,0],[0,-1]], W=25,H=17;
 const id=(x,y)=>y*W+x, point=n=>[n%W,Math.floor(n/W)];
 const paths=new Set();
 const graph={};
-const sample=list=>list[Math.floor(Math.random()*list.length)];
+// Everything about a round is drawn with rand, so a daily maze can use its own numbers.
+let rand=()=>Math.random();
+function using(source,make){
+ const was=rand;rand=source;
+ try{return make()}finally{rand=was}
+}
+// small number generator, the same seed gives the same row of numbers
+const numbers=seed=>()=>{
+ seed=seed+0x6d2b79f5|0;let t=Math.imul(seed^seed>>>15,1|seed);
+ t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296
+};
+// local date and round number
+function dailySeed(n,day=new Date()){
+ const date=day.getFullYear()*10000+(day.getMonth()+1)*100+day.getDate();
+ return Math.imul(date,1000003)^Math.imul(n,7919)
+}
+const sample=list=>list[Math.floor(rand()*list.length)];
 function shuffle(list){
  for(let i=list.length-1;i>0;i--){
-  const j=Math.floor(Math.random()*(i+1));[list[i],list[j]]=[list[j],list[i]]
+  const j=Math.floor(rand()*(i+1));[list[i],list[j]]=[list[j],list[i]]
  }
  return list
 }
