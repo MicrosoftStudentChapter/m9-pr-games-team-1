@@ -43,7 +43,12 @@ dialog .ends .primary{margin:0 0 8px;font-size:19px}
 #shield{width:clamp(20px,3.6svh,34px);height:clamp(23px,4.2svh,40px);margin-left:8px;stroke-width:1.2;stroke:#9fe8ff;shape-rendering:crispEdges;visibility:hidden}
 #shield[data-is]:not([data-is=""]){visibility:visible}
 #shield .crack{display:none}
-#shield[data-is=held]{filter:drop-shadow(0 0 6px #6fdcff)}#shield[data-is=held] path:first-child{fill:#7fe3ff;stroke:#e9fbff}
+/* the seconds hang outside so the hud never moves */
+#guard{position:relative;display:flex}
+#shieldtime{position:absolute;left:100%;top:50%;transform:translateY(-50%);margin-left:5px;color:#9fe8ff;font-size:.85em;letter-spacing:0}
+#guard.low{animation:blink .5s steps(1) infinite}
+@keyframes blink{50%{opacity:.25}}
+#shield[data-is=held]{filter:drop-shadow(0 0 6px #6fdcff)}#shield[data-is=held] path:not(.crack){fill:url(#drain);stroke:#e9fbff}
 #shield[data-is=used]{opacity:.45;stroke:#a7a3c4}#shield[data-is=used] .crack{display:block}
 @media(max-width:740px) and (orientation:portrait){
  .grid{grid-template-columns:repeat(3,1fr);gap:8px}.card{width:29vw;font-size:17px}.card canvas{width:25vw}.card small{padding:0 6px}
@@ -63,4 +68,4 @@ dialog{opacity:0;transition:opacity .14s,display .14s allow-discrete,overlay .14
 dialog[open]{opacity:1}dialog:not([open]){pointer-events:none}
 dialog::backdrop{background:#030214a8;opacity:0;transition:opacity .14s,display .14s allow-discrete,overlay .14s allow-discrete}
 dialog[open]::backdrop{opacity:1;animation:fade .2s}
-@media(prefers-reduced-motion:reduce){section,dialog[open],dialog[open]::backdrop,.playing :is(#hud,footer,#map){animation:none}dialog,dialog::backdrop,main:before,#toast,button{transition:none}}
+@media(prefers-reduced-motion:reduce){section,dialog[open],dialog[open]::backdrop,.playing :is(#hud,footer,#map),#guard.low{animation:none}dialog,dialog::backdrop,main:before,#toast,button{transition:none}}

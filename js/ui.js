@@ -37,11 +37,11 @@ function pick(i){
  choice=i;document.querySelectorAll('.card').forEach(c=>{const on=Number(c.dataset.i)===i;c.classList.toggle('selected',on);c.setAttribute('aria-pressed',on)})
 }
 function start(){
- if(!read('controlsSeen',false))return help(true);
+ if(!read('howSeen',false))return help(true);
  begin()
 }
 function begin(){
- cut();save('controlsSeen',true);
+ cut();save('howSeen',true);heldDirs.forEach(h=>h.done=true);
  // same round again is one more try, a win or the menu starts from 1
  const tries=round?.level===level?round.tries+1:1;
  round=fresh(choice);round.tries=tries;state='READY_COUNTDOWN';page('',true);fx('count')
@@ -50,7 +50,7 @@ function popup(title,content,kind=''){
  dialog.className=kind;dialog.innerHTML='<h2>'+title+'</h2>'+content;if(!dialog.open)dialog.showModal();navFocus();dialog.scrollTop=0
 }
 function help(first=false){
- popup('HOW TO PLAY','<p>Collect <strong>9 crystals</strong> in 60 seconds and dodge the guardians. Only one crystal is out at a time, grab it to launch the next. Every crystal thickens the fog.</p><p><strong>One shield</strong> appears each round. Pick it up and it blocks one hit.</p>'+hint('help')+primary(first?'READY':'GOT IT',first?'begin':'close'),'guide')
+ popup('HOW TO PLAY','<p>Collect <strong>9 crystals</strong> in 60 seconds and dodge the guardians. Only one crystal is out at a time, grab it to launch the next. Every crystal thickens the fog.</p><p><strong>One shield</strong> appears each round. It lasts 10 seconds after you pick it up and blocks one hit.</p>'+hint('help')+primary(first?'READY':'GOT IT',first?'begin':'close'),'guide')
 }
 let before;
 function pause(){
@@ -114,6 +114,11 @@ function hud(r){
  const here=r.shield!=null,held=!!r.p.shield;if(here||held)r.shieldSeen=true;
  const look=held?'held':here?'map':r.shieldSeen?'used':'',el=$('#shield');
  if(el.dataset.is!==look){el.dataset.is=look;el.setAttribute('aria-label',{held:'Shield ready',map:'Shield on the map',used:'Shield used'}[look]||'')}
+ // drains from the top, the last 3 seconds blink
+ const left=held?r.p.shieldLeft??10:0,drain=String(Math.round((1-left/10)*50)/50);
+ label('#shieldtime',held?String(Math.ceil(left)):'');
+ if(el.dataset.drain!==drain){el.dataset.drain=drain;document.querySelectorAll('#drain stop').forEach(s=>s.setAttribute('offset',drain))}
+ el.parentNode.classList.toggle('low',held&&left<=3)
 }
 const actions={select,menu,pick,start,begin,features,help:()=>help(),pause,resume,close:closeBox,sound:audioSettings,best:board,submit,
  // click a choice, or the row for the next one
@@ -134,9 +139,13 @@ screenEl.onpointerdown=e=>{if(!document.body.classList.contains("playing"))retur
 screenEl.onpointermove=e=>{
  if(touch?.id!==e.pointerId||!['PLAYING','READY_COUNTDOWN'].includes(state))return;
  let x=e.clientX-touch.x,y=e.clientY-touch.y;if(Math.hypot(x,y)<18)return;
- const d=Math.abs(x)>Math.abs(y)?x>0?0:2:y>0?1:3;
- // keep dragging to turn again
- steer(round.p,d);touch.x=e.clientX;touch.y=e.clientY
+ const w=Math.abs(x),h=Math.abs(y),key=w>h?x>0?0:2:y>0?1:3;
+ // one turn per direction. a new one must be clear, not a shaky diagonal
+ if(key!==touch.key){
+  if(touch.key!=null&&Math.max(w,h)<Math.min(w,h)*1.5)return;
+  touch.key=key;steer(round.p,worldDir(round.p,key))
+ }
+ touch.x=e.clientX;touch.y=e.clientY
 };
 screenEl.onlostpointercapture=e=>{if(touch?.id===e.pointerId)touch=null};
 window.addEventListener('blur',pause);document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
