@@ -1,1 +1,12 @@
-/* Radar and full map. */
+/* Radar and full map. These override the base #map rules in style3d.css. */
+#map{border:0;background:none;image-rendering:auto}
+#map.radar{aspect-ratio:1;width:min(18vw,34svh,270px);height:auto;right:14px;bottom:14px;border-radius:50%;filter:drop-shadow(0 3px 8px #000a)}
+#map.full{aspect-ratio:25/17;width:min(24vw,54svh,330px);height:auto;right:14px;bottom:11svh;border-radius:8px;filter:drop-shadow(0 3px 8px #000a)}
+.playing #map.off{display:none}
+@media(max-width:740px) and (orientation:portrait){
+#map.radar,#map.full{top:12svh;bottom:auto;right:10px}
+#map.radar{width:min(36vw,24svh)}#map.full{width:46vw}
+}
+@media(max-height:500px) and (orientation:landscape){
+#map.radar{right:10px;bottom:8px}#map.full{width:min(22vw,50svh);right:10px}
+}
