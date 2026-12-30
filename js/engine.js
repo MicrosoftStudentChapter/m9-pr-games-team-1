@@ -56,7 +56,7 @@ function tick(dt){
   for(const e of r.foes)advanceEnemy(e,r,dt);
   collision(r);if(state==='PLAYING')collect(r);
  }else if(state==='WON'||state==='LOST'){
-  r.end+=dt;if(!r.shown&&r.end>.86){r.shown=true;result()}
+  r.end+=dt;r.shake=Math.max(0,r.shake-dt);r.p.flash=Math.max(0,r.p.flash-dt);if(!r.shown&&r.end>.86){r.shown=true;result()}
  }
  if(r&&state!=='PAUSED')updateParticles(r,dt);
 }
