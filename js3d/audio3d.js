@@ -70,7 +70,7 @@ function shieldBreak(){
  [2093,1661,1245,880].forEach((f,i)=>tone(f,.16,.035,i*.045,'square',f*.8,echo))
 }
 function fx(key,v=1,foe){
- if(!sfx||!ac)return;
+ if(!sfx||!ac||ac.state==='suspended')return; // a locked context would queue sounds up
  if(key==='gem')return gem(v);
  if(key==='step')return step();
  if(key==='warn')return warn(v,foe);
