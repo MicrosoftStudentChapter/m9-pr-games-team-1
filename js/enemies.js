@@ -39,6 +39,8 @@ function aim(e,p,diff,foes){
    target=options[heading];
   }
  }
+ // Already on the target tile: close in on the runner instead of wandering off.
+ if(e.n===target)target=e.n===p.next?p.n:p.next??p.n;
  const costs=field(target);
  let best=Infinity,dir;
  graph[e.n].forEach((v,i)=>{
