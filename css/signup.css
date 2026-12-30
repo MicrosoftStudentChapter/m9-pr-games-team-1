@@ -29,4 +29,3 @@ body[data-input=gamepad] #signup .signhint-pad{display:flex}
 @media(max-height:520px){#signup section{gap:5px;padding-block:6px}#signup h1{font-size:20px;margin:0}
  .signform{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px}.signform>*{grid-column:1/-1}.signform>:nth-child(-n+2){grid-column:1}.signform>:nth-child(3),.signform>:nth-child(4){grid-column:2}.signform>:nth-child(odd):nth-child(-n+3){grid-row:1}.signform>:nth-child(even):nth-child(-n+4){grid-row:2}
  #signup .signform>input{font-size:18px}.signform p{font-size:14px}#signup .signends .primary{font-size:17px}.signkeys button{height:27px}.signends{margin:2px 0 8px}#signup .hint{font-size:13px}}
-#signup .signform.nameonly{display:flex}

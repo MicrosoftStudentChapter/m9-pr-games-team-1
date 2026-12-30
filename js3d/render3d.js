@@ -776,10 +776,11 @@ function aimCamera(r,playing,t,dt){
  quake+=((playing&&setting('shake')?r.shake:0)-quake)*(1-Math.exp(-dt*14));
  if(quake>.002){camera.position.x+=Math.sin(t*31)*quake*.22;camera.position.y+=Math.cos(t*37)*quake*.16}
 }
-// more fog per crystal, gone at 9
+// there from the start, full at 5 crystals, gone at 9. later rounds start thicker
+const fogAt=(taken,n)=>taken>=9?0:Math.min(1,.3+levelSteps(n)*.04+taken*.14);
 let thick=0;
 function fogUp(r,playing,dt,snap){
- const want=!r||!playing||!setting('fog')||r.taken>=9?0:r.taken/8*(replaying(r)?.4:1);
+ const want=!r||!playing||!setting('fog')?0:fogAt(r.taken,r.level)*(replaying(r)?.4:1);
  thick=snap?want:thick+(want-thick)*(1-Math.exp(-dt*(want<thick?3.5:1.4)));
  // clear circle around the runner, in tiles
  const near=11-8.2*thick,far=1/((1-thick)/60+thick/8.5);

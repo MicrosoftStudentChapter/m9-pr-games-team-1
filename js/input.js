@@ -250,7 +250,7 @@ function padPress(b,id){
  else if(b===0)navPress();
  else if(b===1)navBack();
  else if(b===3){if(dialog.open&&$('.feat'))navBack();else if(state==='PAUSED'||state==='MENU'&&!dialog.open){features();fx('ui')}}
- else if(b===9){if(state==='PAUSED')resume();else if(round?.shown&&!waiting())begin()}
+ else if(b===9){if(state==='PAUSED')resume();else if(round?.shown&&!waiting())state==='WON'?begin():again()}
 }
 let soundAsked=false;
 function padWake(){

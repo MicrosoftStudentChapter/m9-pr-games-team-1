@@ -66,6 +66,8 @@ function begin(){
  const tries=round?.level===level?round.tries+1:1;
  round=fresh(choice);round.tries=tries;state='READY_COUNTDOWN';page('',true);fx('count')
 }
+// after a lost game: a new player starts at round 1, the same one tries again
+function again(){askVisitor(()=>{level=1;round=null;guest={};select()},begin)}
 function popup(title,content,kind=''){
  dialog.className=kind;dialog.innerHTML='<h2>'+title+'</h2>'+content;if(!dialog.open)dialog.showModal();navFocus();dialog.scrollTop=0
 }
@@ -96,7 +98,7 @@ function result(){
  if(typeof noteGame==='function')noteGame({score:round.score,crystals:round.taken,round:round.level,won:state==='WON'});
  const who=topFive(round)&&(firstName(visitor?.name)||'GUEST'),rank=who?addScore(who,visitor||guest):0;
  const win=state==='WON',late=!win&&round.time>=60;
- page('<h1 style="color:'+(win?'var(--ice)':'var(--pink)')+'">'+(win?'ROUND '+round.level+' CLEARED':late?'OUT OF TIME!':'THE PANIC GOT YOU!')+'</h1><b>'+pad(round.score)+'</b><p>'+(win?'ON':'ROUND '+round.level+' ·')+' TRY '+round.tries+'</p>'+(rank?'<p class="rank">'+esc(who)+' IS NUMBER '+rank+' IN THE TOP FIVE</p>':'')+'<p>CRYSTALS　'+round.taken+' / 9</p>'+primary(win?'NEXT ROUND':'TRY AGAIN','begin')+link('Main menu','menu'),false,'result');
+ page('<h1 style="color:'+(win?'var(--ice)':'var(--pink)')+'">'+(win?'ROUND '+round.level+' CLEARED':late?'OUT OF TIME!':'THE PANIC GOT YOU!')+'</h1><b>'+pad(round.score)+'</b><p>'+(win?'ON':'ROUND '+round.level+' ·')+' TRY '+round.tries+'</p>'+(rank?'<p class="rank">'+esc(who)+' IS NUMBER '+rank+' IN THE TOP FIVE</p>':'')+'<p>CRYSTALS　'+round.taken+' / 9</p>'+primary(win?'NEXT ROUND':'TRY AGAIN',win?'begin':'again')+link('Main menu','menu'),false,'result');
  screenEl.firstChild.className='result';
  // short wait so nobody skips this by mistake
  menuGuard=performance.now()+300;padRepeat=0;oldKeys=new Set(downKeys);
@@ -161,7 +163,7 @@ function extras(r){
  $('#beat').style.opacity=state!=='PLAYING'?0:calm.matches?(r.danger||0)*.6:Math.min(1,(r.beat||0)+(r.danger||0)*.3);
  document.body.classList.toggle('replay',inReplay())
 }
-const actions={sheet:()=>{location.href='organiser.html#download'},play:()=>askVisitor(select),info,menu,pick,begin,skies:skyPage,skyuse:useSky,skyback:()=>features(true),
+const actions={sheet:()=>{location.href='organiser.html#download'},play:()=>askVisitor(select),info,menu,pick,begin,again,skies:skyPage,skyuse:useSky,skyback:()=>features(true),
  // a second press lands on APPLY
  sky(_,b){markSky(b);if(!document.body.classList.contains('pointer'))dialog.querySelector('.primary').focus({preventScroll:true})},
  features:()=>features(),help,pause,resume,close:closeBox,sound:audioSettings,best:board,

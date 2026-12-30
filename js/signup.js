@@ -1,5 +1,5 @@
 // name and phone number before a game, and the way into the Excel file on this laptop.
-// stall/server.pl or server.ps1 keeps the file. without that server only a name is asked, for the top five
+// stall/server.pl or server.ps1 keeps the file. without that server the number is checked and forgotten
 let visitor=null; // {name,phone,at} of the person playing, or null. phone is '' without the server
 // 2 to 40 characters in any script, or ''
 function cleanName(s){
@@ -128,23 +128,24 @@ function noteGame({score,crystals,round,won}){
 function clearVisitor(){visitor=null}
 
 // the page
-let signBox=null,signDone,signField,signDeleted=0,signPhone=true;
+let signBox=null,signDone,signField,signDeleted=0,signSaves=true,signSame;
 const visitorOpen=()=>!!signBox;
 const signGet=q=>signBox.querySelector(q);
 const signLetters=['1234567890','QWERTYUIOP',"ASDFGHJKL'",'ZXCVBNM.-+'];
-function askVisitor(done){
- clearVisitor();closeVisitor();
- signDone=done;signPhone=canAsk();
+// same is there after a lost game: the last player goes on without typing again
+function askVisitor(done,same){
+ if(!same)clearVisitor();
+ closeVisitor();signDone=done;signSame=same;signSaves=canAsk();
  const key=(k,row,label=k)=>'<button tabindex="-1" class="k'+row+'" data-key="'+k+'">'+label+'</button>';
  const field=(id,label,more)=>'<label for="'+id+'">'+label+'</label><input id="'+id+'" autocomplete="off" autocorrect="off" spellcheck="false" aria-describedby="signerror" '+more+'>';
  signBox=document.createElement('div');signBox.id='signup';
- signBox.innerHTML='<section role="dialog" aria-label="Sign up"><h1>WHO IS PLAYING?</h1><div class="signform'+(signPhone?'':' nameonly')+'">'
-  +field('signname','NAME','type="text" maxlength="80" autocapitalize="words" enterkeyhint="'+(signPhone?'next':'done')+'"')
-  +(signPhone?field('signphone','PHONE NUMBER','type="tel" maxlength="24" enterkeyhint="done" placeholder="90000 00001"'):'')
+ signBox.innerHTML='<section role="dialog" aria-label="Sign up"><h1>WHO IS PLAYING?</h1><div class="signform">'
+  +field('signname','NAME','type="text" maxlength="80" autocapitalize="words" enterkeyhint="next"')
+  +field('signphone','PHONE NUMBER','type="tel" maxlength="24" enterkeyhint="done" placeholder="90000 00001"')
   +'<p id="signerror" role="alert"></p><div class="signkeys">'+signLetters.map((row,i)=>[...row].map(k=>key(k,i)).join('')).join('')+key(' ',4,'SPACE')+key('del',4,'DELETE')+key('next',4,'NEXT')+'</div>'
-  +'<p class="signnote">'+(signPhone?'Saved only on this laptop. We may contact you about the hackathon.':'Your first name is shown in the top five on this device.')+'</p></div>'
-  +'<div class="signends"><button class="primary signsave"><i class="tri"></i>'+(signPhone?'SAVE AND PLAY':'PLAY')+'</button><button class="second signskip">SKIP</button></div>'
-  +'<div class="hint signhint-key"><kbd>ENTER</kbd>'+(signPhone?'next, then save':'play')+'<kbd>ESC</kbd>skip</div><div class="hint signhint-pad"><kbd>D-PAD</kbd>move<kbd class="a">A</kbd>type<kbd class="b">B</kbd>delete, or skip when empty<kbd>START</kbd>save</div></section>';
+  +'<p class="signnote">'+(signSaves?'Saved only on this laptop. We may contact you about the hackathon.':'On this link your number is not saved or sent anywhere. Your first name shows in the top five on this device.')+'</p></div>'
+  +'<div class="signends"><button class="primary signsave"><i class="tri"></i>'+(signSaves?'SAVE AND PLAY':'PLAY')+'</button>'+(same?'<button class="second signsame">SAME PLAYER</button>':'')+'<button class="second signskip">SKIP</button></div>'
+  +'<div class="hint signhint-key"><kbd>ENTER</kbd>next, then play<kbd>ESC</kbd>'+(same?'same player':'skip')+'</div><div class="hint signhint-pad"><kbd>D-PAD</kbd>move<kbd class="a">A</kbd>type<kbd class="b">B</kbd>delete, or '+(same?'same player':'skip')+' when empty<kbd>START</kbd>play</div></section>';
  document.body.append(signBox);document.body.classList.add('signing');
  signField=signGet('#signname');signMark();
  signBox.addEventListener('focusin',e=>{if(e.target.matches('input')){signField=e.target;signMark()}});
@@ -153,7 +154,7 @@ function askVisitor(done){
  signBox.addEventListener('mousedown',e=>{if(!e.target.closest('input,label'))e.preventDefault()});
  signBox.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
-  if(b.dataset.key)signType(b.dataset.key);else if(b.matches('.signsave'))signSave();else signClose()
+  if(b.dataset.key)signType(b.dataset.key);else if(b.matches('.signsave'))signSave();else if(b.matches('.signsame'))signBack();else signSkip()
  });
  window.addEventListener('keydown',signTyping,true);
  // a phone would cover the page with its keyboard right away
@@ -169,6 +170,8 @@ function closeVisitor(){
  signBox.remove();signBox=null;document.body.classList.remove('signing')
 }
 function signClose(){const done=signDone;closeVisitor();done()}
+function signSkip(){clearVisitor();signClose()}
+function signBack(){if(signSame)signDone=signSame;else clearVisitor();signClose()}
 // typing works wherever the focus is. input.js leaves the letters alone while the page is open
 function signTyping(e){
  if(e.ctrlKey||e.metaKey||e.altKey||e.key.length>1&&e.key!=='Backspace')return;
@@ -178,7 +181,7 @@ function signMark(){
  const phone=signField.id==='signphone';
  for(const f of signBox.querySelectorAll('input'))f.classList.toggle('on',f===signField);
  for(const b of signBox.querySelectorAll('[data-key]'))b.disabled=phone&&!/^(\d|\+|del|next)$/.test(b.dataset.key);
- signGet('[data-key=next]').textContent=phone||!signPhone?'DONE':'NEXT'
+ signGet('[data-key=next]').textContent=phone?'DONE':'NEXT'
 }
 function signError(text,field){
  signGet('#signerror').textContent=text;
@@ -189,7 +192,7 @@ function signError(text,field){
 function signType(k){
  const f=signField,phone=f.id==='signphone';
  if(k==='next'){
-  if(phone||!signPhone)return signGet('.signsave').focus();
+  if(phone)return signGet('.signsave').focus();
   signField=signGet('#signphone');signMark();return signHome()
  }
  signError('');
@@ -201,10 +204,10 @@ function signType(k){
 function signSave(){
  const nameBox=signGet('#signname'),name=cleanName(nameBox.value);
  if(!name)return signError('Please type your name, 2 to 40 characters. Or press SKIP to just play.',nameBox);
- if(!signPhone){visitor={name,phone:'',at:visitorTime()};return signClose()}
  const phoneBox=signGet('#signphone'),phone=cleanPhone(phoneBox.value);
  if(!phone)return signError('Please check the number: 10 digits, starting with 6, 7, 8 or 9. Other countries start with +.',phoneBox);
- if(!saveVisitor(name,phone))return signError('This could not be saved. Please tell the people at the stall, or press SKIP to play.',phoneBox);
+ if(!signSaves)visitor={name,phone:'',at:visitorTime()};
+ else if(!saveVisitor(name,phone))return signError('This could not be saved. Please tell the people at the stall, or press SKIP to play.',phoneBox);
  signClose()
 }
 // input.js sends every key and controller action here while the page is open.
@@ -217,21 +220,21 @@ function visitorKey(action,event){
  if(typeof action==='number')return signMove(action);
  if(action==='start')return signSave();
  if(action==='back'){
-  if(keyboard)return signClose();
+  if(keyboard)return signBack();
   if(signField.value){signType('del');signDeleted=performance.now();return}
   // the last delete is often one press too many
   if(performance.now()-signDeleted<700)return;
   if(signField.id==='signphone'&&signGet('#signname').value){signField=signGet('#signname');signMark();return signHome()}
-  return signClose()
+  return signBack()
  }
  if(action!=='press')return;
  if(!inField){if(signBox.contains(now))now.click();else signHome();return}
  if(!keyboard)return signHome();
- if(now.id==='signname'&&signPhone)signGet('#signphone').focus();else signSave()
+ if(now.id==='signname')signGet('#signphone').focus();else signSave()
 }
 function signMove(d){
  const row=q=>[...signBox.querySelectorAll(q)].filter(b=>!b.disabled&&b.getClientRects().length);
- const beside=signPhone&&signGet('#signname').offsetTop===signGet('#signphone').offsetTop;
+ const beside=signGet('#signname').offsetTop===signGet('#signphone').offsetTop;
  const rows=[...beside?['input']:['#signname','#signphone'],'.k0','.k1','.k2','.k3','.k4','.signends button'].map(row).filter(r=>r.length);
  const now=document.activeElement,r=rows.findIndex(r=>r.includes(now));
  if(r<0)return signHome();
