@@ -83,11 +83,11 @@ gl_FragColor=vec4(c,a);${skyFog}
 #include <colorspace_fragment>
 }`,{transparent:true,depthWrite:false,side:THREE.DoubleSide}));
 ring.rotation.x=-Math.PI/2;tilt.add(globe,ring);tilt.rotation.set(.36,0,-.32);globe.renderOrder=ring.renderOrder=3;
-const ahead=new THREE.Vector3();
+const inFront=new THREE.Vector3();
 function placeSaturn(t){
  // Saturn has its own place in the north. It only depends on where the camera is, never on the runner's heading.
- camera.getWorldDirection(ahead);
- const heading=Math.atan2(ahead.x,ahead.z),tip=Math.asin(ahead.y),half=camera.fov/2*Math.PI/180,wide=Math.atan(Math.tan(half)*camera.aspect);
+ camera.getWorldDirection(inFront);
+ const heading=Math.atan2(inFront.x,inFront.z),tip=Math.asin(inFront.y),half=camera.fov/2*Math.PI/180,wide=Math.atan(Math.tan(half)*camera.aspect);
  const x=camera.position.x-12,z=Math.max(-6,Math.min(12,camera.position.z-8)),play=smooth((-tip-.2)/(pitch-.2));
  // tall screens: smaller and on the left, next to the radar
  const tall=camera.aspect<1;
