@@ -41,19 +41,19 @@ function heroParts(type){
  out.ears=[-1,1].map(s=>{
   const list=[];
   if(type===1){ // pointed, dark tip, pink inside
-   [2,2,1.5,1,.5].forEach((w,y)=>{for(let x=-w;x<=w;x++)for(const z of [0,1])list.push([x+s*y*.25,y,z,y>3?a.dark:z&&Math.abs(x)<w-.5&&y<3?a.nose:a.fur,.3])});
+   [2,1.5,1,.5,0].forEach((w,y)=>{for(let x=-w;x<=w;x++)for(const z of [0,1])list.push([x+s*y*.2,y,z,y>2?a.dark:z&&Math.abs(x)<w-.5?a.nose:a.fur,.3])});
    return bake([[voxels(list,u*.92),1,1,1,0,0,0,null]])
   }
   if(type===2){ // long and floppy, wider at the end
    [2,3,3,3,3,3,2].forEach((w,y)=>{for(let z=-w/2;z<=w/2;z++)for(const x of [0,1])list.push([s*x,-y,z,a.dark,.22])});
    return bake([[voxels(list,u),1,1,1,0,0,0,null]])
   }
-  return bake([[voxels(blob(2,2,1,()=>[a.dark,.1]),u),1,1,1,0,0,0,null],[B,.11,.1,.02,0,-.01,.075,'#4a4260',.2]])
+  return bake([[voxels(blob(2,2,1,()=>['#2c2739',.3]),u),1,1,1,0,0,0,null],[B,.11,.1,.02,0,-.01,.075,'#4a4260',.2]])
  });
  // tail in pieces, each one hangs on the one before
  const seg=(...c)=>bake(c.map(([w,h,y,color])=>[B,w,h,w,0,y,0,color,.32]));
  out.tail=type===1?[seg([.09,.1,.04,a.fur],[.095,.05,.115,a.dark],[.09,.07,.17,a.fur]),seg([.095,.05,.02,a.dark],[.09,.08,.08,a.fur],[.095,.05,.145,a.dark],[.09,.05,.19,a.fur]),seg([.09,.07,.03,a.fur],[.095,.05,.09,a.dark],[.09,.08,.15,a.fur],[.085,.09,.23,a.dark])]
-  :type===2?[seg([.11,.16,.07,a.fur]),seg([.1,.1,.04,a.fur],[.09,.11,.13,a.pale])]
+  :type===2?[seg([.12,.2,.08,a.fur]),seg([.13,.1,.04,a.fur],[.13,.12,.14,a.pale],[.09,.05,.22,a.pale])]
   :[bake([[voxels(blob(1.4,1.4,1.4,()=>['#ffffff',.25]),.055),1,1,1,0,0,-.03,null]])];
  return out
 }
@@ -65,7 +65,7 @@ function heroBuild(type,material,glassMaterial){
  const legs=[-.11,.11].map(x=>at(body,G.leg,x,.24,0)),arms=[-.27,.27].map(x=>at(body,G.arm,x,.5,0));
  const ears=[-1,1].map((s,i)=>at(body,G.ears[i],...(type===1?[s*.135,.935,-.02]:type===2?[s*.215,.95,-.01]:[s*.18,.975,-.02])));
  const tail=at(body,G.tail[0],0,type===3?.29:.25,type===3?-.19:-.2),tails=[tail];
- G.tail.slice(1).forEach((p,i)=>tails.push(at(tails[i],p,0,type===1?.2:.14,0)));
+ G.tail.slice(1).forEach((p,i)=>tails.push(at(tails[i],p,0,type===1?.2:.17,0)));
  const glass=mesh(body,ball,glassMaterial,false);glass.scale.set(.7,.62,.66);glass.position.y=.79;
  return {type,g,body,tail,tails,ears,legs,arms,material,glass,gait:0,step:0,spin:0,lean:0}
 }
@@ -86,7 +86,7 @@ function heroMotion(q,t,run){
  }else if(q.type===2){
   // always happy
   const w=Math.sin(t*14)*(.45+.2*run);
-  q.tails.forEach((m,i)=>m.rotation.set(i?.35:-.75,0,(i?.6:1)*w-side*.4));
+  q.tails.forEach((m,i)=>m.rotation.set(i?.45:-.65-.15*run,0,(i?.6:1)*w-side*.4));
   const flap=run*(.42+.3*Math.sin(s*2))+still*(.1+.05*Math.sin(t*4));
   l.rotation.set(-.25*run,0,-flap+Math.min(0,side)*.6);r.rotation.set(-.25*run,0,flap+Math.max(0,side)*.6)
  }else{
@@ -110,7 +110,7 @@ glow=emit;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,frag
   solid:paint(`void main(){vec3 m=normalize(n);float k=max(dot(m,normalize(vec3(-.5,.8,.9))),0.),rim=max(dot(m,normalize(vec3(.8,.3,-.5))),0.);
 k=floor(k*6.)/6.;vec3 v=c*(.34+.85*k+glow*.75)+vec3(.25,.35,.7)*rim*.5;gl_FragColor=vec4(pow(min(v,1.),vec3(.4545)),1.);}`),
   glass:paint('void main(){vec3 m=normalize(n);float k=pow(1.-max(m.z,0.),3.),s=step(.93,dot(m,normalize(vec3(-.55,.6,.6))));gl_FragColor=vec4(vec3(.8,.93,1.),k*.5+s*.6);}',{vertexColors:false,transparent:true,depthWrite:false})};
- set.camera.position.set(0,1.02,3.55);set.camera.lookAt(0,.62,0);return set
+ set.camera.position.set(0,.95,3.2);set.camera.lookAt(0,.61,0);return set
 }
 function filmFrame(type,i){
  const s=filmSet||=filmStage(),f=films[type]||=(()=>{
@@ -119,7 +119,7 @@ function filmFrame(type,i){
  })();
  if(f.done[i])return f.sheet;
  const t=i/filmFrames*filmTime,q=f.q;
- q.g.rotation.y=.32+Math.sin(t*2)*.5;q.body.position.y=Math.abs(Math.sin(t*4))*.035;q.body.rotation.z=Math.sin(t*4)*.03;
+ q.g.rotation.y=.2+Math.sin(t*2)*.5;q.body.position.y=Math.abs(Math.sin(t*4))*.035;q.body.rotation.z=Math.sin(t*4)*.03;
  q.arms.forEach((l,k)=>l.rotation.set(Math.sin(t*4+k*3)*.15,0,(k?1:-1)*.16));
  if(type===1)q.arms[0].rotation.set(0,0,-2.5+Math.sin(t*8)*.25); // the cat waves
  heroMotion(q,t,0);
