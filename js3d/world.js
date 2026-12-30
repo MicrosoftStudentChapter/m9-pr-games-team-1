@@ -1,0 +1,1 @@
+// Scenery outside the maze.

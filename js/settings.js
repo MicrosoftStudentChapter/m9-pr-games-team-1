@@ -1,0 +1,20 @@
+// Player preferences from the features menu. They are saved on this device.
+const settingDefaults={
+ map:'radar',        // 'radar' (circle around the runner), 'full' or 'off'
+ mapEnemies:true,    // show guardians on the map
+ mapCrystals:true,   // show crystals on the map
+ mapRotate:true,     // turn the radar with the runner
+ aura:true,          // red light around guardians
+ fog:true,           // fog thickens with every crystal
+ shake:true,         // camera shake
+ astronauts:true,    // astronauts drifting around the station
+ quality:'high',     // 'high' or 'low'
+ fov:'wide'          // 'normal', 'wide' or 'ultra'
+};
+const settings={...settingDefaults,...read('settings',{})};
+const settingListeners=[];
+const setting=k=>settings[k];
+const onSetting=f=>settingListeners.push(f);
+function setSetting(k,v){
+ settings[k]=v;save('settings',settings);settingListeners.forEach(f=>f(k,v))
+}

@@ -30,4 +30,3 @@ fresh=type=>{const r=make(type);r.p.d=[0,3,2,1].find(d=>open(r.p.n,d));r.p.turn=
 help=(first=false)=>{
  popup('HOW TO PLAY','<p>Collect <strong>9 crystals</strong> in 60 seconds and dodge the guardians. Two crystals are out at a time. Watch the mini map!</p><p><strong>W / ↑</strong> run. <strong>A D / ← →</strong> turn at the next opening. <strong>S / ↓</strong> turn around. On a phone, swipe the same way.</p><p><strong>Space</strong> or tap the ability for Glitch and Shadow. Press P to pause.</p>'+primary(first?'READY':'GOT IT',first?'begin':'close'))
 };
-$('#blur').onclick=e=>{e.stopPropagation();blurOn=!blurOn;save('blur3d',blurOn);blurLabel();e.target.blur()};

@@ -14,10 +14,10 @@ function menu(){
 }
 function select(){
  state='CHARACTER_SELECTION';mode=null;
- page('<h1>CHOOSE YOUR RUNNER</h1><div class="grid">'+heroes.map(([name,info,color],i)=>'<button data-do="pick" data-i="'+i+'" class="card" style="--c:'+color+'"><canvas width="200" height="200"></canvas>'+name+'<small>'+info+'</small></button>').join('')+'</div>'+primary('START','start')+link('← Back','menu'));pick(choice)
+ page('<h1>CHOOSE YOUR RUNNER</h1><div class="grid">'+roster.map(i=>[i,...heroes[i]]).map(([i,name,info,color])=>'<button data-do="pick" data-i="'+i+'" class="card" style="--c:'+color+'"><canvas width="200" height="200"></canvas>'+name+'<small>'+info+'</small></button>').join('')+'</div>'+primary('START','start')+link('← Back','menu'));pick(choice)
 }
 function pick(i){
- choice=i;document.querySelectorAll('.card').forEach((c,j)=>{c.classList.toggle('selected',j===i);c.setAttribute('aria-pressed',i===j)})
+ choice=i;document.querySelectorAll('.card').forEach(c=>{const on=Number(c.dataset.i)===i;c.classList.toggle('selected',on);c.setAttribute('aria-pressed',on)})
 }
 function start(){
  if(!read('templeSeen',false))return help(true);
@@ -94,7 +94,7 @@ window.addEventListener('keydown',e=>{
  unlock();
  if(k==='enter'&&document.activeElement.tagName!=='BUTTON'){screenEl.querySelector('.primary')?.click();return}
  if(state==='CHARACTER_SELECTION'){
-  if(d!=null)pick((choice+[1,2,3,2][d])%4);
+  if(d!=null)pick(roster[(roster.indexOf(choice)+(d<2?1:roster.length-1))%roster.length]);
   if(k==='escape')menu()
  }
  if(['PLAYING','READY_COUNTDOWN'].includes(state)){
