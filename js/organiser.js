@@ -30,7 +30,9 @@ async function unlock(){
  const good=await pinOk(el('pin').value);el('pin').value='';el('unlock').disabled=false;
  try{localStorage.setItem(triesKey,JSON.stringify(good?{n:0,at:0}:{n:readTries().n+1,at:Date.now()}))}catch{}
  if(!good)return countDown();
- isOpen=true;el('lock').hidden=true;document.querySelector('main').hidden=false;stayOpen();show()
+ isOpen=true;el('lock').hidden=true;document.querySelector('main').hidden=false;stayOpen();await show();
+ // came here with DOWNLOAD EXCEL in the game: only once, not again after a lock
+ if(location.hash==='#download'){history.replaceState(null,'',location.pathname);if(isOpen)el('download').click()}
 }
 // locks itself when nobody touches the page
 function stayOpen(){if(!isOpen)return;clearTimeout(idle);idle=setTimeout(lock,600000)}

@@ -21,10 +21,11 @@ button:disabled{opacity:.45;cursor:default}
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:12px}
 .note{border-left:4px solid #ffcd39;padding-left:12px}
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #37306f;white-space:nowrap}th{color:var(--ice);font-size:15px}td:first-child{white-space:normal;overflow-wrap:break-word;min-width:150px;max-width:300px}td:last-child{text-align:right;white-space:normal}
+header a{color:var(--ice);font-weight:bold;margin-right:14px}
 td button{font-size:14px;padding:5px 9px}
 </style></head><body>
 <form id="lock"><h1>ORGANISER</h1><p id="lockinfo">Checking the local server...</p><label hidden>PIN<input id="pin" inputmode="numeric" autocomplete="off" maxlength="24"></label><p id="lockerror" class="error" role="alert"></p><button class="go" id="unlock" hidden>OPEN</button></form>
-<main hidden><header><h1>SPACE RUNNERS VISITORS</h1><button id="lockup">LOCK</button></header>
+<main hidden><header><h1>SPACE RUNNERS VISITORS</h1><span><a href="index.html#admin">BACK TO THE GAME</a> <button id="lockup">LOCK</button></span></header>
 <p id="error" class="error" role="alert"></p>
 <section><div class="numbers"><div><span class="big" id="all"></span>signed up</div><div><span class="big" id="today"></span>today</div><div><span class="big" id="waiting"></span>entries waiting</div></div>
 <p id="link"></p><p class="note" id="cloud"></p>

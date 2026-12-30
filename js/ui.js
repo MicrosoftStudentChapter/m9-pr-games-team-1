@@ -34,11 +34,13 @@ function attract(){
  page('<canvas class="logo" aria-label="Pixel Panic" width="400" height="192"></canvas>'+(eventInfo.name?'<div class="event">'+esc(eventInfo.name)+'</div>':'')+'<h2>TOP FIVE</h2><ol class="board">'+(boardRows()||'<li>NO SCORES YET. BE THE FIRST!</li>')+'</ol>',false,'stall');
  logo($('.logo'))
 }
+// opened through admin.html on the stall laptop. the list itself is behind the PIN
+const adminPage=keeperPage&&location.hash==='#admin';
 function menu(){
  if(round)cut();
  if(state==='DEMO')stopDemo();
  clearVisitor();state='MENU';round=null;level=1;letters=[0,0,0];
- page('<canvas class="mascot" width="300" height="160"></canvas><canvas class="logo" aria-label="Pixel Panic" width="400" height="192"></canvas><div class="edition">&#9670; &nbsp;SPACE RUNNERS&nbsp; &#9670;</div><div class="tag">9 CRYSTALS. 60 SECONDS. ZERO MERCY.</div><div class="big">'+primary('PLAY','play')+'<button class="primary alt" data-do="info">INFO</button></div>'+featureRow(mazeChoice)+'<div class="more">'+link('Features','features')+link('Scores','best')+'</div>',false,'home');
+ page('<canvas class="mascot" width="300" height="160"></canvas><canvas class="logo" aria-label="Pixel Panic" width="400" height="192"></canvas><div class="edition">&#9670; &nbsp;SPACE RUNNERS&nbsp; &#9670;</div><div class="tag">9 CRYSTALS. 60 SECONDS. ZERO MERCY.</div><div class="big">'+primary('PLAY','play')+'<button class="primary alt" data-do="info">INFO</button></div>'+featureRow(mazeChoice)+'<div class="more">'+link('Features','features')+link('Scores','best')+(adminPage?link('Download Excel','sheet'):'')+'</div>',false,'home');
  logo($('.logo'));showFeatures()
 }
 function info(){
@@ -173,7 +175,7 @@ function extras(r){
  $('#beat').style.opacity=state!=='PLAYING'?0:calm.matches?(r.danger||0)*.6:Math.min(1,(r.beat||0)+(r.danger||0)*.3);
  document.body.classList.toggle('replay',inReplay())
 }
-const actions={play:()=>canSave()?askVisitor(select):select(),info,menu,pick,begin,skies:skyPage,skyuse:useSky,skyback:()=>features(true),
+const actions={sheet:()=>{location.href='organiser.html#download'},play:()=>canSave()?askVisitor(select):select(),info,menu,pick,begin,skies:skyPage,skyuse:useSky,skyback:()=>features(true),
  // a second press lands on APPLY
  sky(_,b){markSky(b);if(!document.body.classList.contains('pointer'))dialog.querySelector('.primary').focus({preventScroll:true})},
  features:()=>features(),help,pause,resume,close:closeBox,sound:audioSettings,best:board,submit,
@@ -206,7 +208,7 @@ screenEl.onpointermove=e=>{
 screenEl.onlostpointercapture=e=>{if(touch?.id===e.pointerId)touch=null};
 window.addEventListener('blur',pause);document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 matchMedia('(hover:none) and (pointer:coarse)').matches?setMode('touch',true):setMode('keyboard');
-attract();audioIcon();
+adminPage?menu():attract();audioIcon();
 // controller first, so a press counts in the same frame
 requestAnimationFrame(padPoll);requestAnimationFrame(frame);
 
