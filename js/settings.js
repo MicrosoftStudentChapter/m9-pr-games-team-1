@@ -3,7 +3,6 @@ const settingDefaults={
  map:'radar',        // 'radar' (circle around the runner), 'full' or 'off'
  mapEnemies:true,    // show guardians on the map
  mapCrystals:true,   // show crystals on the map
- mapRotate:true,     // turn the radar with the runner
  aura:true,          // red light around guardians
  fog:true,           // fog thickens with every crystal
  shake:true,         // camera shake
@@ -12,6 +11,8 @@ const settingDefaults={
  fov:'wide'          // 'normal', 'wide' or 'ultra'
 };
 const settings={...settingDefaults,...read('settings',{})};
+// drop old settings we no longer have
+for(const k in settings)if(!(k in settingDefaults))delete settings[k];
 const settingListeners=[];
 const setting=k=>settings[k];
 const onSetting=f=>settingListeners.push(f);
