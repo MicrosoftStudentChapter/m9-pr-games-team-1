@@ -3,6 +3,7 @@ const settingDefaults={
  map:'radar',        // 'radar' (circle around the runner), 'full' or 'off'
  mapEnemies:true,    // show guardians on the map
  mapCrystals:true,   // show crystals on the map
+ mapRotate:true,     // turn the radar with the runner
  aura:true,          // red light around guardians
  fog:true,           // fog thickens with every crystal
  shake:true,         // camera shake
