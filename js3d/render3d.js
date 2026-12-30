@@ -326,7 +326,7 @@ const pads=[[0,'#ffcc45'],[24,'#4dffe3']].map(([x,c])=>{
  ]));m.position.set(x,1.5,16);return m
 });
 
-// the cat in a space suit
+// the cat in a space suit, used when js3d/heroes.js is missing
 function runner(type){
  const g=new THREE.Group(),body=new THREE.Group();g.add(body);
  const fur=heroes[type][2],[suit,trim,shade]=suits[type],dark='#100c2a',nose='#ff8fc7',eyes=type===3?'#ffffff':dark,B=geo,e=.06;
@@ -457,7 +457,7 @@ const actors=new THREE.Group();scene.add(actors);
 const heroModels={},foes=[0,1,2].map(i=>{const f=guardian(i);actors.add(f.g);return f});
 let hero,shown;
 // build all runners at the start, so no round begins with a hiccup
-for(const k of roster){const m=heroModels[k]=runner(k);m.g.visible=false;actors.add(m.g)}
+for(const k of roster){const m=heroModels[k]={gait:0,step:0,spin:0,lean:0,bump:0,...(typeof heroModel==='function'?heroModel(k):runner(k))};m.g.visible=false;actors.add(m.g)}
 const ghost=mesh(scene,geo,lit({vertexColors:true,transparent:true}),false);ghost.visible=false; // keeps the see-through shader ready
 function newActors(r){
  for(const k in heroModels)heroModels[k].g.visible=false;
@@ -597,7 +597,9 @@ function drawRound(r,t,dt){
  if(p.bump>q.bump+.3)puff(p,4,1.4);q.bump=p.bump||0;
  q.legs.forEach((l,i)=>{const k=i?-s:s;l.rotation.x=-k*.95*g;l.position.y=.24+Math.max(0,k)*.05*g});
  q.arms.forEach((l,i)=>{const k=i?-s:s;l.rotation.x=k*1.05*g;l.rotation.z=(i?1:-1)*(.1+.16*g)});
- q.tail.rotation.set(.35*g,Math.sin(t*3)*.35*(1-g)+Math.sin(q.step*.5)*.6*g-q.lean,0);
+ if(q.tail)q.tail.rotation.set(.35*g,Math.sin(t*3)*.35*(1-g)+Math.sin(q.step*.5)*.6*g-q.lean,0);
+ if(typeof heroMotion==='function')heroMotion(q,r,t,dt);
+ if(state!=='LOST')gone=0;else if(!waitReplay(r))gone=Math.min(1,gone+dt*1.6);
  // dust while running, more in a hard turn or a boost
  if(moving){puffGap-=dt*(turned>.5?2.5:1)*(p.type===2&&p.active>0?2:1);if(puffGap<=0){puffGap=.085;puff(p,turned>.5?3:1,.7)}}
  drawDust(dt);
