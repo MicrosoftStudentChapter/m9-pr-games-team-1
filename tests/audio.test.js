@@ -54,3 +54,8 @@ test('warnings come from the side the guardian is on, for every camera heading',
   assert.ok(pan(d,(d+1)%4)>.99);assert.ok(pan(d,(d+3)%4)<-.99);assert.ok(Math.abs(pan(d,d))<.01)
  }
 });
+test('an unknown sound is silent and never throws',()=>{
+ const {run,made}=rig();run('round=fresh(1)');const before=made.length;
+ for(const k of ['nope','','toString','constructor','__proto__',undefined,null])run('fx')(k);
+ assert.equal(made.length,before)
+});

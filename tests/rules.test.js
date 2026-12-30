@@ -241,18 +241,44 @@ test('down turns round at once, up drops the queued turn',()=>{
   const u=maze(grid,[8,8],d);u.press(3);u.go(.1);u.press(2);u.go(.02);u.press(3);u.go(.25);assert.equal(u.p.d,d);assert.equal(u.p.moving,true)
  }
 });
-test('a held key turns once and never circles or flips back',()=>{
- for(const key of [0,2])for(const d of headings){
-  const m=maze(grid,[8,8],d);m.press(3);m.go(.05);const hold=m.press(key),seen=[m.p.d];
-  for(let i=0;i<20;i++){m.go(STEP,hold);if(seen.at(-1)!==m.p.d)seen.push(m.p.d)}
-  assert.deepEqual(seen,[d,hold])
+test('steer takes any direction at any time without worldDir, repeated or not',()=>{
+ for(const d of headings)for(const to of headings)for(const mixed of [false,true])for(const often of [false,true]){
+  const m=maze(grid,[8,8],d);m.run('steer')(m.p,d);m.go(.1);if(mixed)m.run('worldDir')(m.p,2);
+  m.run('steer')(m.p,to);if(to===turned(d,2))assert.equal(m.p.d,to);
+  m.go(.6,often?to:null);assert.equal(m.p.d,to);assert.equal(m.p.moving,true)
  }
- // up held while left is tapped: the turn stays
- const m=maze(grid,[0,2],0),up=m.press(3);m.go(.1,up);const left=m.press(2);m.go(.03,left);m.go(.35,up);assert.equal(m.p.d,3);
- // held round a ring of bends: no flipping
- const ring=maze(['.....','.   .','.....'],[1,2],0),h=ring.press(2);let last=ring.p.d,flips=0;
- for(let i=0;i<400;i++){ring.go(STEP,h);if(ring.p.d===(last+2)%4)flips++;last=ring.p.d}
- assert.equal(flips,0);assert.equal(ring.p.moving,true)
+ // repeating a key gives the same path as pressing it once
+ const path=often=>{
+  const m=maze(grid,[8,8],0),log=[];let k=9,d=0;
+  for(let i=0;i<4000;i++){if(i%40===0){k=(k*1103515245+12345)%2147483648;d=(k>>12)%4;m.run('steer')(m.p,d)}m.go(STEP,often&&i%40<20?d:null);log.push(m.p.x.toFixed(6)+','+m.p.y.toFixed(6))}
+  return log
+ };
+ assert.deepEqual(path(true).slice(0,60),path(false).slice(0,60))
+});
+// The holding rules of js/input.js: the newest key again every frame until its turn is taken.
+function keyboard(m){
+ const held=[],expire=()=>held.forEach(h=>{if(h.from!==m.p.d||h.d===m.p.d)h.done=true}),steer=d=>m.run('steer')(m.p,d);
+ const again=()=>{expire();const h=held.at(-1);if(h&&!h.done)steer(h.d)};
+ return {
+  down(key){const h={key,done:true};held.push(h);expire();h.d=m.run('worldDir')(m.p,key);h.from=m.p.d;h.done=false;steer(h.d);expire()},
+  up(key){held.splice(held.findIndex(h=>h.key===key),1);again()},
+  go(seconds){for(let i=0;i<Math.round(seconds/STEP);i++){again();m.go(STEP)}}
+ }
+}
+test('held keys turn once, never circle or flip, and an older held key does not undo a turn',()=>{
+ for(const d of headings)for(const key of [0,2]){
+  const L=turned(d,key?3:1),back=turned(d,2);
+  const seen=script=>{const m=maze(grid,[8,8],d),k=keyboard(m);m.run('steer')(m.p,d);m.go(.1);const out=[d];
+   for(const [what,arg] of script){if(what==='go')for(let i=0;i<Math.round(arg/STEP);i++){k.go(STEP);if(out.at(-1)!==m.p.d)out.push(m.p.d)}else k[what](arg)}return out};
+  assert.deepEqual(seen([['down',key],['go',1]]),[d,L]);
+  assert.deepEqual(seen([['down',3],['go',.02],['down',key],['go',.02],['up',key],['go',.8]]),[d,L],'up held');
+  assert.deepEqual(seen([['go',.08],['down',key],['go',.04],['down',2-key],['up',2-key],['go',.8]]),[d,L,d],'first key still held');
+  assert.deepEqual(seen([['go',.08],['down',key],['go',.03],['up',key],['down',key],['go',.8]]),[d,L,back],'tap, then hold');
+  assert.deepEqual(seen([['down',1],['go',.8]]),[d,back])
+ }
+ const m=maze(['.....','.   .','.....'],[1,2],0),k=keyboard(m);k.down(2);let last=m.p.d,flips=0;
+ for(let i=0;i<400;i++){k.go(STEP);if(m.p.d===(last+2)%4)flips++;last=m.p.d}
+ assert.equal(flips,0);assert.equal(m.p.moving,true)
 });
 test('a plain bend is followed smoothly, a fork stops the runner',()=>{
  const m=maze(['.....','.   .','.....'],[1,2],0);m.press(3);let {x,y}=m.p;
@@ -295,7 +321,7 @@ test('nothing carries over into a new round',()=>{
  run('state="PLAYING";finish(false)');
  const r=run(`round=fresh(3)`),p=r.p;
  assert.notEqual(r.p,old.p);
- assert.deepEqual([p.wish,p.next,p.ox,p.oy,p.cool,p.active,p.safe,p.shield,p.moving,p.progress,p.shieldLeft,p.then,p.turned,p.ask,p.chain],[null,null,0,0,0,0,0,false,false,0,0,null,null,undefined,undefined]);
+ assert.deepEqual([p.wish,p.next,p.ox,p.oy,p.cool,p.active,p.safe,p.shield,p.moving,p.progress,p.shieldLeft,p.then,p.turned,p.after],[null,null,0,0,0,0,0,false,false,0,0,null,null,null]);
  assert.deepEqual([r.time,r.taken,r.gems.size,r.flights.length,r.used.size,r.shield,r.combo],[0,0,0,0,0,null,0]);
  assert.ok(run('graph')[p.n][p.d]!=null);
  for(const e of r.foes)assert.ok(e.mode==='scatter'&&e.chase===false&&!e.flip&&e.plan===null&&!e.moving)
