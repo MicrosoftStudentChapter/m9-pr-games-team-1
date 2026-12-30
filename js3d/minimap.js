@@ -1,14 +1,17 @@
-// mini map. maze and rim are painted once, then only moved and turned
+// mini map, smooth look. maze and rim are painted once, then only moved and turned. the pixel look is at the end
 const mapEl=$('#map'),mapPen=mapEl.getContext('2d'),mazeLayer=document.createElement('canvas'),rimLayer=document.createElement('canvas');
 const radarTiles=5.5; // radar radius in tiles
-let mapMode,mapRound,mapStale=true;
+let mapMode,mapRound,mapStale=true,pix=null; // pix: the small picture of the pixel look
 const blend=(a,b,k)=>'rgb('+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-k)+parseInt(b.slice(i,i+2),16)*k))+')';
 const mapInner=()=>mapEl.width/2*.88,mapBorder=()=>mapEl.width*.022;
 
 function fitMap(){
  const m=setting('map');mapMode=m==='off'||m==='full'?m:'radar';
- mapEl.className=mapMode;
+ const pixel=setting('mapLook')!=='smooth';mapEl.className=mapMode+(pixel?' pixel':'');
+ mapEl.style.width=mapEl.style.height='';
+ if(mapMode!=='off'&&pixel)return fitPixels();
  const s=devicePixelRatio||1,w=Math.round(mapEl.clientWidth*s),h=Math.round(mapEl.clientHeight*s);
+ pix=null;
  if(mapMode==='off'||!w)return;
  if(mapEl.width!==w||mapEl.height!==h){mapEl.width=w;mapEl.height=h}
  mapStale=true;
@@ -72,6 +75,7 @@ function itemBlip(n,color,shield,t){
 }
 function drawMap(r,t){
  if(mapMode==='off'||!mapEl.width)return;
+ if(pix)return drawPixels(r,t);
  const g=mapPen,v=view,w=mapEl.width,h=mapEl.height,full=mapMode==='full',type=r.p.type;
  const R=mapInner(),edge=full?mapBorder():0,u=full?(w-edge*2)/W:R/radarTiles;
  if(mapStale||mapRound!==r){mapStale=false;mapRound=r;paintMaze(type,u);paintRim(type)}
@@ -119,6 +123,124 @@ function drawMap(r,t){
  g.lineJoin='round';g.lineWidth=a*.5;g.strokeStyle='#05040f';g.stroke();g.fillStyle='#fff';g.fill();
  g.restore()
 }
-onSetting(k=>{if(k==='map')fitMap()});
+
+// Pixel look: a picture of about 70 by 70 pixels, blown up with hard edges.
+// Every pixel asks the painted maze what lies under it, so there are never half colours.
+const ink=c=>{const n=parseInt(c.slice(1),16);return (255<<24|(n&255)<<16|(n>>8&255)<<8|n>>16)>>>0};
+const mixInk=(a,b,k)=>{const p=c=>parseInt(c.slice(1),16),x=p(a),y=p(b),f=s=>Math.round((x>>s&255)*(1-k)+(y>>s&255)*k);return (255<<24|f(0)<<16|f(8)<<8|f(16))>>>0};
+const cellSize=6; // pixels per maze tile
+function fitPixels(){
+ const s=devicePixelRatio||1,full=mapMode==='full',cw=mapEl.clientWidth*s;
+ if(!cw)return;
+ // whole screen pixels per map pixel, else some rows look thicker than others
+ let k,w,h,u=cellSize;
+ if(full){k=Math.max(1,Math.round(cw/156));u=Math.max(4,Math.round((cw/k-6)/W));w=W*u+6;h=H*u+6}
+ else{k=Math.max(1,Math.round(cw/68));w=h=Math.max(60,Math.min(76,Math.round(cw/k/2)*2))}
+ mapEl.width=w;mapEl.height=h;mapEl.style.width=w*k/s+'px';mapEl.style.height=h*k/s+'px';
+ const image=mapPen.createImageData(w,h);
+ pix={w,h,u,full,image,out:new Uint32Array(image.data.buffer),rim:new Uint32Array(w*h),inside:new Uint8Array(w*h),maze:null,R:w/2-4};
+ mapStale=true;if(round)drawMap(round,last)
+}
+const speck=(x,y,n)=>{const v=Math.sin(x*12.9+y*78.2+n*3.7)*437.58;return v-Math.floor(v)};
+function paintPixels(type){
+ const th=themes[type],{w,h,u,full,rim,inside}=pix,mw=W*u,mh=H*u,maze=pix.maze=new Uint32Array(mw*mh);
+ const road=[.5,.56,.62].map(k=>mixInk(th.bg,th.top,k)),edge=mixInk(th.top,'#ffffff',.25),block=[.02,.1,.18].map(k=>mixInk(th.wall,'#000000',.45-k)),lip=mixInk(th.wall,'#ffffff',.12),low=mixInk(th.wall,'#000000',.72);
+ for(let y=0;y<mh;y++)for(let x=0;x<mw;x++){
+  const cx=x/u|0,cy=y/u|0,ix=x%u,iy=y%u,free=paths.has(id(cx,cy)),k=speck(x>>1,y>>1,1)*3|0;
+  const next=(dx,dy)=>cx+dx>=0&&cy+dy>=0&&cx+dx<W&&cy+dy<H&&paths.has(id(cx+dx,cy+dy));
+  if(free)maze[y*mw+x]=ix===0&&!next(-1,0)||ix===u-1&&!next(1,0)||iy===0&&!next(0,-1)||iy===u-1&&!next(0,1)?edge:road[k];
+  else maze[y*mw+x]=iy===0||ix===0?lip:iy===u-1||ix===u-1?low:block[k] // little blocks with a light and a dark side
+ }
+ const dark=ink('#0a0920'),steel=['#6d7396','#9aa1c4','#d3d8ee'].map(ink);
+ rim.fill(0);inside.fill(0);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const i=y*w+x;
+  if(full){
+   const e=Math.min(x,y,w-1-x,h-1-y);if(e>2){inside[i]=1;continue}
+   if(e===0&&(x<2||x>w-3)&&(y<2||y>h-3))continue; // stepped corners
+   rim[i]=e===1?steel[x+y<(w+h)/2?2:0]:dark;continue
+  }
+  const dx=x+.5-w/2,dy=y+.5-h/2,d=Math.hypot(dx,dy),R=pix.R;
+  if(d<R)inside[i]=1;
+  if(d>=R-1&&d<R)rim[i]=dark;
+  else if(d>=R&&d<R+3)rim[i]=steel[Math.max(0,Math.min(2,Math.round(1-(dx+dy)/R*.9+(speck(x>>1,y>>1,5)-.5)*.7)))];
+  else if(d>=R+3&&d<R+4)rim[i]=dark
+ }
+}
+// icons. o outline, w white, c own colour, d darker, k black, p pink
+const icons={
+ cat:['oo.....oo','oco...oco','occooocco','occccccco','ocwcccwco','ockccckco','occcpccco','.occccco.','..ooooo..'],
+ dog:['.ooooooo.','oocccccoo','odcccccdo','odwcccwdo','odkccckdo','odcwwwcdo','oocwkwcoo','.oocwcoo.','...ooo...'],
+ panda:['.oo...oo.','okkoookko','okwwwwwko','.owwwwwo.','owkkwkkwo','owkwwwkwo','owwwkwwwo','.owwwwwo.','..ooooo..'],
+ meteor:['.ooooo.','occcdco','ocwcwco','ocwcwco','occccco','odccdco','.ooooo.'],
+ bug:['oo...oo','.ococo.','occccco','owwcwwo','ocdcdco','occccco','o.o.o.o'],
+ octo:['.ooooo.','occccco','ocwwwco','ocwkwco','occccco','ocococo','o.o.o.o'],
+ gem:['...o...','..owo..','.owwco.','owwccco','owcccdo','.occdo.','..odo..','...o...'],
+ gemBig:['....o....','...owo...','..owwco..','.owwccco.','owwccccco','owccccddo','.occccdo.','..occdo..','...odo...','....o....'],
+ shield:['ooooooo','owwbbbo','owwbbbo','owbbbbo','.obbbo.','..obo..','...o...'],
+ N:['ooooooo','owooowo','owwoowo','owowowo','owoowwo','owooowo','ooooooo']
+};
+const paletteOf=(c,d)=>({o:ink('#07060f'),w:ink('#ffffff'),k:ink('#141022'),p:ink('#ff8fc7'),b:ink('#3f9dff'),c:ink(c),d:ink(d)});
+const darker=c=>'#'+[1,3,5].map(i=>Math.round(parseInt(c.slice(i,i+2),16)*.62).toString(16).padStart(2,'0')).join('');
+const palettes={};
+const palette=c=>palettes[c]??=paletteOf(c,darker(c));
+function stamp(rows,cx,cy,pal,line){
+ const {w,h,out}=pix,x0=Math.round(cx-rows[0].length/2),y0=Math.round(cy-rows.length/2);
+ for(let y=0;y<rows.length;y++)for(let x=0;x<rows[y].length;x++){
+  const c=rows[y][x];if(c==='.'||x0+x<0||y0+y<0||x0+x>=w||y0+y>=h)continue;
+  out[(y0+y)*w+x0+x]=line&&c==='o'?line:pal[c]
+ }
+}
+// small triangle at x,y pointing along the angle a
+function arrow(x,y,a,size,color,border){
+ const {w,h,out}=pix,c=Math.cos(a),s=Math.sin(a),n=size+2;
+ for(let j=-n;j<=n;j++)for(let i=-n;i<=n;i++){
+  const px=Math.round(x)+i,py=Math.round(y)+j;if(px<0||py<0||px>=w||py>=h)continue;
+  const l=i*c+j*s,q=Math.abs(-i*s+j*c),fill=l>=-.5&&q<=size-l,line=l>=-1.6&&q<=size+1.5-l;
+  if(line)out[py*w+px]=fill?color:border
+ }
+}
+const foeInks=['#ff8a3d','#5b8bff','#f06cff'],foeIcons=['meteor','bug','octo'],heroIcons={1:'cat',2:'dog',3:'panda'};
+const turnSteps=32; // the map turns in small steps, that flickers less than every angle
+function drawPixels(r,t){
+ const {w,h,u,full,image,out,rim,inside,R}=pix,type=r.p.type,white=ink('#ffffff'),black=ink('#07060f'),red=ink('#ff2038');
+ if(mapStale||mapRound!==r){mapStale=false;mapRound=r;paintPixels(type)}
+ const real=!full&&setting('mapRotate')!==false?yaw-Math.PI:0,turn=Math.round(real/6.283185*turnSteps)*6.283185/turnSteps;
+ const flat=v=>Math.abs(v)<1e-3?0:Math.abs(Math.abs(v)-1)<1e-3?Math.sign(v):v,cos=flat(Math.cos(turn)),sin=flat(Math.sin(turn));
+ const cx=w/2,cy=h/2,px=full?W*u/2:Math.round((r.p.x+.5)*u),py=full?H*u/2:Math.round((r.p.y+.5)*u),mw=W*u,mh=H*u,maze=pix.maze,space=[ink('#05040f'),ink('#1c1b3a')];
+ for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i++){
+  if(rim[i]||!inside[i]){out[i]=rim[i];continue}
+  const dx=x+.5-cx,dy=y+.5-cy,mx=Math.floor(px+dx*cos+dy*sin),my=Math.floor(py-dx*sin+dy*cos);
+  out[i]=mx<0||my<0||mx>=mw||my>=mh?space[speck(mx,my,9)>.97?1:0]:maze[my*mw+mx]
+ }
+ // x,y of a maze spot on the map
+ const at=(x,y)=>{const dx=(x+.5)*u-px,dy=(y+.5)*u-py;return [dx*cos-dy*sin,dx*sin+dy*cos]};
+ const max=full?1e9:R-5;
+ if(!full)stamp(icons.N,cx+sin*(R-1),cy-cos*(R-1),palette('#ffffff'));
+ const item=(n,shield,color)=>{
+  let [x,y]=at(...point(n));const d=Math.hypot(x,y),far=d>max;
+  if(shield){if(far){x*=max/d;y*=max/d}stamp(icons.shield,cx+x,cy+y,palette('#3f9dff'));return}
+  if(!far){stamp(icons.gem,cx+x,cy+y+Math.round(Math.sin(t*5)*.7),palette(color));return}
+  // far crystal: big, on the rim, with an arrow outwards. the outline blinks
+  const k=(R-7)/d,on=t*3%1<.6;x*=k;y*=k;
+  arrow(cx+x+x/(R-7)*6,cy+y+y/(R-7)*6,Math.atan2(y,x),4,on?white:ink(color),black);
+  stamp(icons.gemBig,cx+x,cy+y,palette(color),on?0:white)
+ };
+ if(r.shield!=null)item(r.shield,true);
+ if(setting('mapCrystals')){
+  let k=-1;
+  for(const n of r.used){k++;const f=r.flights.some(q=>q.n===n);if(f?Math.floor(t*10)%2:r.gems.has(n))item(n,false,crystals[k][3])}
+ }
+ if(setting('mapEnemies'))r.foes.forEach((e,i)=>{
+  const [x,y]=at(e.x,e.y);if(!full&&Math.hypot(x,y)>R-3)return;
+  stamp(icons[foeIcons[i]],cx+x,cy+y,palette(foeInks[i]),e.chase&&(t*4+i*.33)%1<.5?red:0)
+ });
+ // runner: the head stays upright, the arrow shows where it runs
+ const [x,y]=at(r.p.x,r.p.y),look=turn+Math.PI/2-(hero?hero.g.rotation.y:face(r.p.d)),a=Math.round(look/.7854)*.7854;
+ arrow(cx+x+Math.cos(a)*5.5,cy+y+Math.sin(a)*5.5,a,3,white,black);
+ stamp(icons[heroIcons[type]]||icons.cat,cx+x,cy+y,palette(heroes[type][2]));
+ mapPen.putImageData(image,0,0)
+}
+onSetting(k=>{if(k==='map'||k==='mapLook')fitMap()});
 new ResizeObserver(fitMap).observe(mapEl);window.addEventListener('resize',fitMap);
 fitMap();
