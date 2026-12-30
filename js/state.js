@@ -7,7 +7,7 @@ let scores=read('scores',[]);
 function fresh(type){
  const start=sample(carve());
  const d=[0,3,2,1].find(d=>graph[start][d]!=null); // face an open corridor
- return {level,p:{...actor(start,type),d,wish:null,ox:0,oy:0,cool:0,active:0,flash:0,shield:false,safe:0,late:0},foes:spawn(start),time:0,ready:3,
+ return {level,p:{...actor(start,type),d,wish:null,then:null,after:null,turned:null,ox:0,oy:0,cool:0,active:0,flash:0,shield:false,shieldLeft:0,safe:0,late:0},foes:spawn(start),time:0,ready:3,
  shield:null,gems:new Set(),flights:[],used:new Set(),taken:0,score:0,combo:0,last:-10,warn:0,shake:0,near:false,particles:[],end:0};
 }
 

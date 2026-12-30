@@ -21,7 +21,7 @@ function rig(){
 }
 test('every sound plays, including the shield',()=>{
  const {run,made}=rig();run('round=fresh(1)');
- for(const k of ['boom','lob','land','ui','count','go','power','panic','win','lose','gem','step','warn','shield','shieldbreak']){
+ for(const k of ['boom','lob','land','ui','count','go','power','panic','win','lose','gem','step','warn','shield','shieldbreak','shieldend','shieldtick']){
   const before=made.length;run(`fx('${k}',1,round.foes[0])`);assert.ok(made.length>before,k)
  }
 });
@@ -42,4 +42,20 @@ test('finished sounds leave nothing connected',()=>{
  const live=()=>made.filter(n=>['Gain','StereoPanner'].includes(n.kind)&&n.to.size).length,before=live();
  for(let i=0;i<20;i++)run(`fx('warn',1,round.foes[0]);fx('gem');fx('step')`);
  assert.ok(live()>before);advance(5);assert.equal(live(),before)
+});
+
+test('warnings come from the side the guardian is on, for every camera heading',()=>{
+ const {run,made}=rig();run('round=fresh(1)');
+ const p=run('round.p'),dirs=run('dirs'),pan=(d,side)=>{
+  const [fx,fz]=dirs[d],[x,y]=dirs[side];run(`yaw=${Math.atan2(fx,fz)}`);
+  run(`fx('warn',1,{x:${p.x+3*x},y:${p.y+3*y}})`);return made.filter(n=>n.kind==='StereoPanner').at(-1).pan.value
+ };
+ for(let d=0;d<4;d++){
+  assert.ok(pan(d,(d+1)%4)>.99);assert.ok(pan(d,(d+3)%4)<-.99);assert.ok(Math.abs(pan(d,d))<.01)
+ }
+});
+test('an unknown sound is silent and never throws',()=>{
+ const {run,made}=rig();run('round=fresh(1)');const before=made.length;
+ for(const k of ['nope','','toString','constructor','__proto__',undefined,null])run('fx')(k);
+ assert.equal(made.length,before)
 });

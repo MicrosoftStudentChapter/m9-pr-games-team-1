@@ -83,6 +83,30 @@ test('the shield takes one hit, gives time to escape and never returns',()=>{
  run('launch(round)');assert.equal(r.shield,null);
  touch(r);ticks(run,STEP);assert.equal(run('state'),'LOST')
 });
+// Picks up the shield of a round in play.
+function shielded(type=1){
+ const {run,r}=playing(1,type);run('launch(round)');
+ const [x,y]=run('point(round.shield)');Object.assign(r.p,{x,y,n:r.shield});ticks(run,STEP);
+ assert.equal(r.p.shield,true);assert.equal(r.p.shieldLeft,10);r.flights=[];r.gems.clear();return {run,r}
+}
+test('the shield fades after ten seconds without extra protection',()=>{
+ const {run,r}=shielded(),heard=[];run('fx=(k)=>calls.push(k)');
+ ticks(run,9.9);assert.equal(r.p.shield,true);assert.ok(Math.abs(r.p.shieldLeft-.1)<1e-6);
+ ticks(run,.1);assert.equal(r.p.shield,false);assert.equal(r.p.shieldLeft,0);assert.equal(r.p.safe,0);
+ const calls=[...run('calls')];assert.equal(calls.filter(k=>k==='shieldend').length,1);assert.equal(calls.filter(k=>k==='shieldtick').length,3);
+ run('launch(round)');assert.equal(r.shield,null);
+ touch(r);ticks(run,STEP);assert.equal(run('state'),'LOST')
+});
+test('the shield blocks at 9.9 seconds and not at 10.1',()=>{
+ let {run,r}=shielded();ticks(run,9.9);touch(r);ticks(run,STEP);
+ assert.equal(run('state'),'PLAYING');assert.equal(r.p.shield,false);assert.equal(r.p.shieldLeft,0);assert.equal(r.p.safe,1.5);
+ ({run,r}=shielded());ticks(run,10.1);touch(r);ticks(run,STEP);assert.equal(run('state'),'LOST')
+});
+test('pausing does not use up the shield, phasing neither',()=>{
+ const {run,r}=shielded(3);ticks(run,2);const left=r.p.shieldLeft;
+ run(`state='PAUSED'`);ticks(run,20);assert.equal(r.p.shieldLeft,left);assert.equal(r.p.shield,true);
+ run(`state='PLAYING';activate(round.p)`);touch(r);ticks(run,1);assert.equal(r.p.shield,true);assert.ok(Math.abs(r.p.shieldLeft-left+1)<1e-6)
+});
 test('protection does not end on top of a guardian, but it does end',()=>{
  const {run,r}=playing();r.p.shield=true;touch(r);
  ticks(run,2);assert.equal(run('state'),'PLAYING');
@@ -165,29 +189,139 @@ test('turning back is instant and the runner stops at a wall',()=>{
  ticks(run,6);assert.equal(p.moving,false);assert.equal(run('graph')[p.n][p.d],null);
  assert.deepEqual([p.x,p.y],[...run('point')(p.n)])
 });
-test('holding a direction every frame works through turns, reversals and walls',()=>{
- const plays=held=>{
-  const {run,r}=playing(6,1),steer=run('steer'),p=r.p,log=[];let k=9,d=0,turns=0,walls=0;
-  for(let i=0;i<9000;i++){
-   if(i%50===0){k=(k*1103515245+12345)%2147483648;d=(k>>12)%4;steer(p,d)}
-   if(held)for(let j=0;j<3;j++)steer(p,d);
-   r.time=1;const was=p.d,{x,y}=p;ticks(run,STEP);
-   if(p.d!==was){turns++;assert.equal(p.d,d,'turned somewhere else')}
-   if(!p.moving)walls++;else if(p.next!==null) assert.ok(Math.hypot(p.x-x,p.y-y)>.03,'lost speed');
-   log.push(p.x.toFixed(6)+','+p.y.toFixed(6))
+// A hand made maze. The runner stands at start and faces d.
+function maze(rows,start,d,seed=1){
+ const {run}=load({seed});run(`round=fresh(1);state='PLAYING';advanceEnemy=()=>{};for(const e of round.foes)e.x=e.y=-50`);
+ run(`paths.clear();for(const n in graph)delete graph[n];
+ ${JSON.stringify(rows)}.forEach((row,y)=>[...row].forEach((c,x)=>{if(c==='.')paths.add(id(x,y))}));
+ for(const n of paths)graph[n]=dirs.map(([dx,dy])=>n+dx+dy*W).map(v=>paths.has(v)?v:null)`);
+ const p=run('round.p'),n=run('id')(...start);Object.assign(p,{n,x:start[0],y:start[1],d});
+ // like input.js: ask once, then repeat the answer while held
+ const press=key=>{const d=run('worldDir')(p,key);run('steer')(p,d);return d};
+ return {run,p,press,at:()=>[Math.round(p.x),Math.round(p.y)],
+  go(seconds,hold){for(let i=0;i<Math.round(seconds/STEP);i++){if(hold!=null)run('steer')(p,hold);run('round.time=1');ticks(run,STEP)}},
+  // run until the next tile centre is this near
+  until(ok){for(let i=0;!ok(p);i++){assert.ok(i<900);run('round.time=1');ticks(run,STEP)}}}
+}
+const grid=Array.from({length:17},(_,y)=>(y%2?'. ':'..').repeat(8)+'.');
+const headings=[0,1,2,3],turned=(d,by)=>(d+by)%4;
+test('keys follow the runner for all four headings',()=>{
+ for(const d of headings){
+  for(const [key,by] of [[0,1],[1,2],[2,3],[3,0]]){
+   const m=maze(grid,[8,8],d);m.press(3);m.go(.1);assert.equal(m.p.d,d);
+   assert.equal(m.press(key),turned(d,by));m.go(.4);assert.equal(m.p.d,turned(d,by),'heading '+d+' key '+key)
   }
-  assert.ok(turns>40&&walls>100);return log
+ }
+});
+test('two quick lefts go round the block, left then right makes an S',()=>{
+ for(const d of headings)for(const early of [.9,.6,.4,.2])for(const gap of [1,4,9]){
+  const run2=(k1,k2)=>{
+   const m=maze(grid,[8,8],d);m.press(3);m.go(.1);m.until(p=>p.next!==null&&1-p.progress<=early&&m.run('point')(p.next).every(v=>v%2===0));
+   m.press(k1);m.go(gap*STEP);m.press(k2);const seen=[m.p.d];
+   for(let i=0;i<50;i++){m.go(STEP);if(seen.at(-1)!==m.p.d)seen.push(m.p.d)}
+   return seen.filter((v,i)=>i||v!==d).slice(0,2).join()
+  };
+  const say=`heading ${d} early ${early} gap ${gap}`,L=turned(d,3),R=turned(d,1),back=turned(d,2);
+  assert.equal(run2(2,2),[L,back].join(),'left left, '+say);
+  assert.equal(run2(0,0),[R,back].join(),'right right, '+say);
+  assert.equal(run2(2,0),[L,d].join(),'left right, '+say);
+  assert.equal(run2(0,2),[R,d].join(),'right left, '+say)
+ }
+});
+test('repeating left long before the opening still makes one turn, and right replaces it',()=>{
+ const rows=['.........','.       .','.........'];
+ let m=maze(rows,[1,2],0);m.press(3);m.go(.1);for(let i=0;i<4;i++){m.press(2);m.go(.1)}
+ m.until(p=>p.d===3);assert.deepEqual(m.at(),[8,2]);m.go(.1);assert.equal(m.p.d,3);
+ m=maze(grid,[0,2],0);m.press(3);m.go(.05);m.press(2);m.press(0);m.go(.35);assert.equal(m.p.d,1)
+});
+test('down turns round at once, up drops the queued turn',()=>{
+ for(const d of headings){
+  const m=maze(grid,[8,8],d);m.press(3);m.go(.1);m.press(2);const back=m.press(1);assert.equal(m.p.d,back,'heading '+d);assert.equal(back,turned(d,2));
+  m.go(.15,back);assert.equal(m.p.d,back);
+  const u=maze(grid,[8,8],d);u.press(3);u.go(.1);u.press(2);u.go(.02);u.press(3);u.go(.25);assert.equal(u.p.d,d);assert.equal(u.p.moving,true)
+ }
+});
+test('steer takes any direction at any time without worldDir, repeated or not',()=>{
+ for(const d of headings)for(const to of headings)for(const mixed of [false,true])for(const often of [false,true]){
+  const m=maze(grid,[8,8],d);m.run('steer')(m.p,d);m.go(.1);if(mixed)m.run('worldDir')(m.p,2);
+  m.run('steer')(m.p,to);if(to===turned(d,2))assert.equal(m.p.d,to);
+  m.go(.6,often?to:null);assert.equal(m.p.d,to);assert.equal(m.p.moving,true)
+ }
+ // repeating a key gives the same path as pressing it once
+ const path=often=>{
+  const m=maze(grid,[8,8],0),log=[];let k=9,d=0;
+  for(let i=0;i<4000;i++){if(i%40===0){k=(k*1103515245+12345)%2147483648;d=(k>>12)%4;m.run('steer')(m.p,d)}m.go(STEP,often&&i%40<20?d:null);log.push(m.p.x.toFixed(6)+','+m.p.y.toFixed(6))}
+  return log
  };
- // repeating the key changes nothing
- assert.deepEqual(plays(true),plays(false))
+ assert.deepEqual(path(true).slice(0,60),path(false).slice(0,60))
+});
+// The holding rules of js/input.js: the newest key again every frame until its turn is taken.
+function keyboard(m){
+ const held=[],expire=()=>held.forEach(h=>{if(h.from!==m.p.d||h.d===m.p.d)h.done=true}),steer=d=>m.run('steer')(m.p,d);
+ const again=()=>{expire();const h=held.at(-1);if(h&&!h.done)steer(h.d)};
+ return {
+  down(key){const h={key,done:true};held.push(h);expire();h.d=m.run('worldDir')(m.p,key);h.from=m.p.d;h.done=false;steer(h.d);expire()},
+  up(key){held.splice(held.findIndex(h=>h.key===key),1);again()},
+  go(seconds){for(let i=0;i<Math.round(seconds/STEP);i++){again();m.go(STEP)}}
+ }
+}
+test('held keys turn once, never circle or flip, and an older held key does not undo a turn',()=>{
+ for(const d of headings)for(const key of [0,2]){
+  const L=turned(d,key?3:1),back=turned(d,2);
+  const seen=script=>{const m=maze(grid,[8,8],d),k=keyboard(m);m.run('steer')(m.p,d);m.go(.1);const out=[d];
+   for(const [what,arg] of script){if(what==='go')for(let i=0;i<Math.round(arg/STEP);i++){k.go(STEP);if(out.at(-1)!==m.p.d)out.push(m.p.d)}else k[what](arg)}return out};
+  assert.deepEqual(seen([['down',key],['go',1]]),[d,L]);
+  assert.deepEqual(seen([['down',3],['go',.02],['down',key],['go',.02],['up',key],['go',.8]]),[d,L],'up held');
+  assert.deepEqual(seen([['go',.08],['down',key],['go',.04],['down',2-key],['up',2-key],['go',.8]]),[d,L,d],'first key still held');
+  assert.deepEqual(seen([['go',.08],['down',key],['go',.03],['up',key],['down',key],['go',.8]]),[d,L,back],'tap, then hold');
+  assert.deepEqual(seen([['down',1],['go',.8]]),[d,back])
+ }
+ const m=maze(['.....','.   .','.....'],[1,2],0),k=keyboard(m);k.down(2);let last=m.p.d,flips=0;
+ for(let i=0;i<400;i++){k.go(STEP);if(m.p.d===(last+2)%4)flips++;last=m.p.d}
+ assert.equal(flips,0);assert.equal(m.p.moving,true)
+});
+test('a plain bend is followed smoothly, a fork stops the runner',()=>{
+ const m=maze(['.....','.   .','.....'],[1,2],0);m.press(3);let {x,y}=m.p;
+ for(let i=0;i<500;i++){m.go(STEP);assert.equal(m.p.moving,true);const s=Math.hypot(m.p.x-x,m.p.y-y);assert.ok(s>.05&&s<.11,'jump or stop '+s);({x,y}=m.p)}
+ // facing the fork, left and right are the two ways out
+ for(const [key,d] of [[2,3],[0,1],[1,2]]){
+  const f=maze(['    .','    .','.....','    .','    .'],[1,2],0);f.press(3);f.go(1.2);
+  assert.equal(f.p.moving,false);assert.deepEqual([f.p.x,f.p.y],[4,2]);
+  assert.equal(f.press(3),0);f.go(.1);assert.equal(f.p.moving,false);
+  f.press(key);f.go(.1);assert.equal(f.p.d,d);assert.equal(f.p.moving,true)
+ }
+ // a queued left is still a left after the bend
+ const q=maze(['.....','    .',' ....','    .','    .'],[1,0],0);q.press(3);q.go(.3);q.press(2);q.until(p=>p.d===1);assert.equal(q.p.wish,0)
+});
+test('keys during the countdown: the last one counts and the runner sets off',()=>{
+ for(const key of [0,2]){
+  const m=maze(grid,[8,8],0);m.run(`state='READY_COUNTDOWN'`);m.press(1);m.press(key);m.press(key);
+  assert.equal(m.p.d,0);assert.equal(m.p.moving,false);m.run(`state='PLAYING'`);m.go(.1);assert.equal(m.p.d,key?3:1)
+ }
+ // no opening beside the start: run on and take the first one
+ const m=maze(['.........','    .    ','    .    '],[1,0],0);m.press(0);m.go(.2);assert.equal(m.p.moving,true);m.go(.5);assert.equal(m.p.d,1)
+});
+test('every round starts facing an open corridor',()=>{
+ const {run}=load();for(let i=0;i<200;i++){const p=run('fresh(1).p');assert.notEqual(run('graph')[p.n][p.d],null)}
+});
+test('any keys through worldDir: no jumps, always heading where the runner goes',()=>{
+ for(let seed=1;seed<=12;seed++){
+  const {run,r}=playing(seed),p=r.p;let k=seed,x=p.x,y=p.y,d;
+  for(let i=0;i<4000;i++){
+   k=(k*1103515245+12345)%2147483648;r.time=1;
+   if(k%1000<90){d=run('worldDir')(p,(k>>12)%4);assert.ok(d>=0&&d<4)}if(d!=null&&k%3)run('steer')(p,d);
+   assert.ok(p.x===x&&p.y===y);ticks(run,STEP);
+   assert.ok(Math.hypot(p.x-x,p.y-y)<=6.5*STEP*1.5);x=p.x;y=p.y;assert.ok(run('paths').has(run('id')(Math.round(x),Math.round(y))))
+  }
+ }
 });
 test('nothing carries over into a new round',()=>{
  const {run}=load({seed:3});
- run(`round=fresh(3);state='PLAYING';steer(round.p,1)`);const old=run('round');old.p.shield=true;old.p.wish=2;run('activate(round.p)');ticks(run,14);
+ run(`round=fresh(3);state='PLAYING';steer(round.p,1)`);const old=run('round');old.p.shield=true;old.p.shieldLeft=5;old.p.then=1;old.p.wish=2;run('activate(round.p)');ticks(run,14);
  run('state="PLAYING";finish(false)');
  const r=run(`round=fresh(3)`),p=r.p;
  assert.notEqual(r.p,old.p);
- assert.deepEqual([p.wish,p.next,p.ox,p.oy,p.cool,p.active,p.safe,p.shield,p.moving,p.progress],[null,null,0,0,0,0,0,false,false,0]);
+ assert.deepEqual([p.wish,p.next,p.ox,p.oy,p.cool,p.active,p.safe,p.shield,p.moving,p.progress,p.shieldLeft,p.then,p.turned,p.after],[null,null,0,0,0,0,0,false,false,0,0,null,null,null]);
  assert.deepEqual([r.time,r.taken,r.gems.size,r.flights.length,r.used.size,r.shield,r.combo],[0,0,0,0,0,null,0]);
  assert.ok(run('graph')[p.n][p.d]!=null);
  for(const e of r.foes)assert.ok(e.mode==='scatter'&&e.chase===false&&!e.flip&&e.plan===null&&!e.moving)
