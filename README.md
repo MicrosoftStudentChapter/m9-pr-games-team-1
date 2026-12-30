@@ -1,1 +1,1 @@
-https://anweshsinghal99-maker.github.io/pixel-panic/naman/3d.html
+https://htmlpreview.github.io/?https://github.com/MicrosoftStudentChapter/m9-pr-games-team-1/blob/main/index.html
