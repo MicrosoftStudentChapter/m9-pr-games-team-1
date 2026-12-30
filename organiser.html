@@ -2,7 +2,7 @@
 <style>
 *{box-sizing:border-box}[hidden]{display:none!important}
 :root{color-scheme:dark;--ice:#4cf4ff;--line:#6c5bb0;font:17px/1.5 Arial,sans-serif;color:#f4f0ff;background:#070a24}
-body{margin:0 auto;max-width:1080px;padding:24px 20px 60px}
+body{margin:0 auto;max-width:1240px;padding:24px 20px 60px}
 h1,h2,button,.big,th{font-family:Consolas,'Courier New',monospace}
 h1{font-size:30px;margin:0;letter-spacing:.04em;text-shadow:0 3px #3b2478}h2{font-size:22px;margin:0 0 12px;color:var(--ice)}
 p{margin:0 0 12px}
@@ -21,7 +21,7 @@ button:disabled{opacity:.45;cursor:default}
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:12px}
 .note{border-left:4px solid #ffcd39;padding-left:12px}
 #stallsign{display:none}
-.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #37306f;overflow-wrap:anywhere}th{color:var(--ice);font-size:15px}td:nth-child(2),td:nth-child(n+6){white-space:nowrap}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #37306f;white-space:nowrap}th{color:var(--ice);font-size:15px}td:first-child{white-space:normal;overflow-wrap:break-word;min-width:150px;max-width:300px}td:last-child{text-align:right;white-space:normal}
 td button{font-size:14px;padding:5px 9px}
 </style></head><body>
 <form id="lock"><h1>ORGANISER</h1><p id="lockinfo">Checking the local server...</p><label hidden>PIN<input id="pin" inputmode="numeric" autocomplete="off" maxlength="24"></label><p id="lockerror" class="error" role="alert"></p><button class="go" id="unlock" hidden>OPEN</button></form>

@@ -25,6 +25,7 @@ body[data-input=gamepad] #signup :is(.k0,.k1,.k2,.k3,.k4):focus{outline-offset:0
 body[data-input=gamepad] #signup .signhint-pad{display:flex}
 /* leave room for the phone's own keyboard */
 @media(max-width:740px) and (orientation:portrait){#signup section{margin:0 auto;padding-top:6svh}.signkeys button{font-size:17px}}
-@media(max-height:520px){#signup section{gap:6px}.signends{margin:2px 0 8px}/* the Excel file is open or missing, for the people at the stall */
+@media(max-height:520px){#signup section{gap:6px}.signends{margin:2px 0 8px}#signup .hint{font-size:13px}}
+/* the Excel file is open or missing, for the people at the stall */
 #stallsign{position:fixed;right:10px;bottom:8px;z-index:2;font:bold 12px Consolas,'Courier New',monospace;color:#ffb3a3;pointer-events:none}
 :is(.playing,.signing) #stallsign{display:none}
