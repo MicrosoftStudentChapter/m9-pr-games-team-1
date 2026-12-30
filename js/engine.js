@@ -68,6 +68,7 @@ let previous;
 function frame(ms){
  let delta=previous===undefined?0:(ms-previous)/1000;previous=ms;
  if(delta>2){pause();delta=0}
+ delta=Math.min(delta,.25); // after a stutter, do not play on unseen
  while(delta>0){let step=Math.min(delta,1/90);tick(step);delta-=step}
  render(ms/1000);musicTick();requestAnimationFrame(frame);
 }
