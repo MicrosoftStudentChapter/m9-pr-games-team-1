@@ -67,7 +67,7 @@ function tick(dt){
   else if(prev!==Math.ceil(r.ready))fx('count');
  }else if(state==='PLAYING'){
   r.dt=dt;
-  if(r.time<45&&r.time+dt>=45)fx('panic');
+  const panic=panicAt(r.level);if(r.time<panic&&r.time+dt>=panic)fx('panic');
   r.time+=dt;
   if(r.time>=60-1e-9){r.time=60;finish(false);return}
   r.shake=Math.max(0,r.shake-dt);
@@ -81,7 +81,8 @@ function tick(dt){
  if(r&&state!=='PAUSED')updateParticles(r,dt);
 }
 function finish(win){
- state=win?'WON':'LOST';round.shake=.3;
+ if(state!=='PLAYING')return;
+ state=win?'WON':'LOST';round.shake=.3;if(win)level++;
  burst(round,round.p.x,round.p.y,win?'#54fffb':'#ff487b',44);fx(win?'win':'lose');
 }
 let previous;

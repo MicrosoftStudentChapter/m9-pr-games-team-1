@@ -87,7 +87,7 @@ function musicTick(){
  const quiet=['PAUSED','WON','LOST'].includes(state);
  if(quiet&&bed)hush();
  if(quiet||!music)return;
- const playing=state==='PLAYING',fast=playing&&round.time>=45,{echo}=musicBed();
+ const playing=state==='PLAYING',fast=playing&&round.time>=panicAt(round.level),{echo}=musicBed();
  const stage=playing?Math.max(0,Math.min(2,round.taken-6)):0;
  const now=ac.currentTime;
  if(nextBeat<now)nextBeat=now;

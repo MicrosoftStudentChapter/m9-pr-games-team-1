@@ -1,6 +1,9 @@
 const enemySpeedScale=.82; // Keep the original difficulty curve at 82% speed.
-function difficulty(t){
- return {level:Math.min(3,Math.floor(t/15)),speed:(3.15+t*.027)*enemySpeedScale,range:5+t*.115}
+// Each round won is a little harder, up to round 8. Round 3 is the original difficulty.
+const levelSteps=n=>Math.min(n,8)-3,phaseLength=n=>15-levelSteps(n);
+const panicAt=n=>3*phaseLength(n); // when the last phase starts, in seconds
+function difficulty(t,n=round?.level??level){
+ return {level:Math.min(3,Math.floor(t/phaseLength(n))),speed:(3.15+levelSteps(n)*.24+t*.027)*enemySpeedScale,range:5+t*.115+levelSteps(n)*.5}
 }
 function spawn(start){
  const distances=field(start),pool=[...paths].filter(n=>distances[n]>=11);
