@@ -3,10 +3,21 @@ function launch(r){
  if(r.used.size>=9||r.gems.size+r.flights.length>=2)return;
  const costs=field(r.p.n);
  const others=[...r.gems,...r.flights.map(f=>f.n)].map(field);
- const pool=[...paths].filter(n=>!r.used.has(n)&&costs[n]>=7);
- const fair=pool.filter(n=>costs[n]<=21&&others.every(d=>d[n]>=8)&&r.foes.every(e=>distance(e,actor(n,0))>2.5));
+ const pool=[...paths].filter(n=>!r.used.has(n)&&n!==r.shield&&costs[n]>=7);
+ const clear=pool.filter(n=>r.foes.every(e=>distance(e,actor(n,0))>2.5));
+ const fair=clear.filter(n=>costs[n]<=21&&others.every(d=>d[n]>=8));
  const n=sample(fair.length?fair:pool);
- r.used.add(n);r.flights.push({n,age:0});fx('lob');burst(r,24,16,'#44ffec',8)
+ r.used.add(n);r.flights.push({n,age:0});fx('lob');burst(r,24,16,'#44ffec',8);
+ if(r.used.size===1)placeShield(r,costs,field(n),clear)
+}
+// One shield per round. It appears with the first crystal and never moves or returns.
+function placeShield(r,costs,gem,clear){
+ const pool=clear.filter(n=>gem[n]>=4),fair=pool.filter(n=>costs[n]<=16);
+ r.shield=sample(fair.length?fair:pool);burst(r,...point(r.shield),'#8fd8ff',8)
+}
+function takeShield(r){
+ if(r.shield===null||distance(r.p,actor(r.shield,0))>.55)return;
+ burst(r,...point(r.shield),'#8fd8ff');r.shield=null;r.p.shield=true;r.p.flash=.24;fx('shield')
 }
 function advanceFlights(r,dt){
  for(const f of r.flights){
@@ -28,8 +39,17 @@ function collect(r){
 function collision(r){
  const dist=Math.min(...r.foes.map(e=>distance(r.p,e)));
  r.near=dist<2.8;r.warn-=r.dt;r.danger=0;
- if(r.p.type===3&&r.p.active)return;
- if(dist<.68)return finish(false);
+ const p=r.p;
+ if(p.safe){
+  p.safe=Math.max(0,p.safe-r.dt);
+  // Still touching a guardian: allow up to one more second to get clear.
+  if(!p.safe&&dist<.68&&p.late>0){p.late-=r.dt;p.safe=1e-6}
+ }
+ if(p.type===3&&p.active||p.safe)return;
+ if(dist<.68){
+  if(!p.shield)return finish(false);
+  p.shield=false;p.safe=1.5;p.late=1;p.flash=.24;r.shake=.25;burst(r,p.x,p.y,'#8fd8ff',24);fx('shieldbreak');return
+ }
  // 0 at 4.5 tiles, 1 at contact: sets the pulse speed and the red glow.
  r.danger=Math.max(0,Math.min(1,(4.5-dist)/3.8));
  if(r.danger&&r.warn<=0){fx('warn',r.danger,r.foes.find(e=>distance(r.p,e)===dist));r.warn=1-.7*r.danger}
@@ -54,7 +74,7 @@ function tick(dt){
   advanceFlights(r,dt);runPlayer(r.p,dt);
   if(r.p.moving){r.stride=(r.stride||0)-dt;if(r.stride<=0){fx('step');r.stride+=stepGap}}else r.stride=0;
   for(const e of r.foes)advanceEnemy(e,r,dt);
-  collision(r);if(state==='PLAYING')collect(r);
+  collision(r);if(state==='PLAYING'){takeShield(r);collect(r)}
  }else if(state==='WON'||state==='LOST'){
   r.end+=dt;r.shake=Math.max(0,r.shake-dt);r.p.flash=Math.max(0,r.p.flash-dt);if(!r.shown&&r.end>.86){r.shown=true;result()}
  }

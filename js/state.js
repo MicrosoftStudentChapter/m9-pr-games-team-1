@@ -6,8 +6,8 @@ function save(k,v){try{localStorage.setItem('pixelpanic.space3d.'+k,JSON.stringi
 let scores=read('scores',[]);
 function fresh(type){
  const start=sample(carve());
- return {level,p:{...actor(start,type),cool:0,active:0,flash:0},foes:spawn(start),time:0,ready:3,
- gems:new Set(),flights:[],used:new Set(),taken:0,score:0,combo:0,last:-10,warn:0,shake:0,near:false,particles:[],end:0};
+ return {level,p:{...actor(start,type),cool:0,active:0,flash:0,shield:false,safe:0,late:0},foes:spawn(start),time:0,ready:3,
+ shield:null,gems:new Set(),flights:[],used:new Set(),taken:0,score:0,combo:0,last:-10,warn:0,shake:0,near:false,particles:[],end:0};
 }
 
 

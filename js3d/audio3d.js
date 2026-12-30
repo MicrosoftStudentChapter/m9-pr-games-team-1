@@ -59,11 +59,23 @@ function warn(danger,foe){
  const last=tone(130+60*danger,.32,vol,0,'sine',62,to),end=last.onended;
  last.onended=()=>{end();if(to!==out)to.disconnect()}
 }
+// A warm rising chord with a shimmer: the shield is on.
+function shieldUp(){
+ [392,587,784,1175].forEach((f,i)=>tone(f,.5,.05,i*.05,'sine',f,echo));
+ tone(196,.45,.07,0,'triangle',392);noise(.4,.03,'highpass',2500,.05,8000,echo)
+}
+// Glass bursting over a falling thump: the shield is gone.
+function shieldBreak(){
+ noise(.3,.14,'highpass',5000,0,1500,echo);tone(300,.4,.13,0,'triangle',50);
+ [2093,1661,1245,880].forEach((f,i)=>tone(f,.16,.035,i*.045,'square',f*.8,echo))
+}
 function fx(key,v=1,foe){
  if(!sfx||!ac)return;
  if(key==='gem')return gem(v);
  if(key==='step')return step();
  if(key==='warn')return warn(v,foe);
+ if(key==='shield')return shieldUp();
+ if(key==='shieldbreak')return shieldBreak();
  const notes={boom:[160,93,55],lob:[370,600,880],land:[1320],ui:[620,830],count:[440],go:[660,990,1320],power:[330,495,660,990],
  panic:[440,220,440,220,440],win:[523,659,784,988,1047,1568],lose:[370,294,220,147,73]}[key];
  const length=key==='ui'?.05:['win','lose','panic'].includes(key)?.22:.115;
