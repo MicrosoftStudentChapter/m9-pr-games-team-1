@@ -4,6 +4,10 @@ const settingDefaults={
  mapEnemies:true,    // show guardians on the map
  mapCrystals:true,   // show crystals on the map
  mapRotate:true,     // turn the radar with the runner
+ mapLook:'pixel',    // 'pixel' (square pixels) or 'smooth'
+ motion:'first',     // 'first' (version 1 movement and camera) or 'second' (version 2)
+ maze:'daily',       // 'daily' (same maze all day) or 'random'
+ vibration:true,     // controller vibration
  aura:true,          // red light around guardians
  fog:true,           // fog thickens with every crystal
  shake:true,         // camera shake
