@@ -4,7 +4,7 @@
 .more{display:flex;gap:14px;margin-top:clamp(20px,4svh,40px)}
 dialog .second{width:min(260px,100%);font-size:16px}
 /* focus ring for keys and controller */
-button:focus-visible,#initials:focus-visible{outline:none}
+button:focus-visible{outline:none}
 body:not(.pointer) :is(button,[role=group]):focus{outline:3px solid #fff;outline-offset:4px;box-shadow:0 0 0 4px #070a24,0 0 26px 6px var(--ice)}
 body:not(.pointer) :is(.row,.skybox):focus{outline-offset:-2px;background:#3a2f86;box-shadow:none}
 body:not(.pointer) .link:focus{outline-offset:0}
@@ -31,12 +31,6 @@ h3{margin:10px 0 5px;font-size:14px;letter-spacing:.16em;text-transform:uppercas
 .opts i.on{background:var(--ice);color:#0a0820}
 .ends{display:flex;align-items:center;justify-content:center;gap:30px;margin-top:4px}
 dialog .ends .primary{margin:0 0 8px;font-size:19px}
-#initials{display:flex;gap:16px;padding:8px 16px;border-radius:6px}
-#initials div{display:flex;flex-direction:column;align-items:center}
-#initials b{font-size:46px;line-height:1.15;width:1.3em;text-align:center;border-bottom:4px solid #4a3f92}
-#initials .on b{color:var(--ice);border-color:var(--ice)}
-#initials button{padding:6px 14px;color:#aaa2d4}
-#initials .on button{color:var(--ice)}
 #toast{position:fixed;inset:auto;top:13svh;left:50%;transform:translateX(-50%);margin:0;padding:10px 18px;border:2px solid var(--ice);border-radius:4px;background:#141238f2;color:#fff;font-weight:bold;font-size:15px;letter-spacing:.06em;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .16s}
 #toast.on{opacity:1}
 #level,#ability{white-space:nowrap;background:#0a0826c7;border-radius:4px;padding:7px 12px}
@@ -56,7 +50,7 @@ dialog .ends .primary{margin:0 0 8px;font-size:19px}
  #toast{top:auto;bottom:21svh}
  dialog.wide{gap:8px}h3{margin:4px 0 1px}dialog .row{min-height:29px;margin-bottom:3px;padding-block:1px}dialog.wide{padding-block:10px}dialog .opts i{padding:5px 8px}.skybox{padding:3px}.skybox .shot{width:58px}
 }
-@media(max-height:520px){dialog.guide{width:min(780px,96vw);padding:8px 18px;gap:3px}.guide h2{margin:0}.guide p{font-size:13px;line-height:1.3}.guide .hint{gap:2px 14px;font-size:13px}dialog.guide .primary{margin:3px 0 7px;font-size:16px}.more{margin-top:14px}main>.hint{bottom:4px;font-size:12px}#initials b{font-size:30px}#initials{padding:0 16px}}
+@media(max-height:520px){dialog.guide{width:min(780px,96vw);padding:8px 18px;gap:3px}.guide h2{margin:0}.guide p{font-size:13px;line-height:1.3}.guide .hint{gap:2px 14px;font-size:13px}dialog.guide .primary{margin:3px 0 7px;font-size:16px}.more{margin-top:14px}main>.hint{bottom:4px;font-size:12px}}
 .result p{margin:.6em 0}
 /* main menu */
 .big{display:flex;gap:26px}.big .primary{min-width:7.2em}

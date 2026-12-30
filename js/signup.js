@@ -1,6 +1,6 @@
 // name and phone number before a game, and the way into the Excel file on this laptop.
-// stall/server.pl or server.ps1 keeps the file. without that server nothing is asked and nothing is stored
-let visitor=null; // {name,phone,at} of the person playing, or null
+// stall/server.pl or server.ps1 keeps the file. without that server only a name is asked, for the top five
+let visitor=null; // {name,phone,at} of the person playing, or null. phone is '' without the server
 // 2 to 40 characters in any script, or ''
 function cleanName(s){
  const name=String(s).normalize('NFC').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ').replace(/\s+/g,' ').trim(),n=[...name].length;
@@ -34,6 +34,8 @@ function enqueue(entry){
 const keeper={token:'',up:false,cloud:false,wait:'',file:1,bad:{},busy:Promise.resolve()};
 const keeperPage=location.protocol==='http:'&&location.hostname==='127.0.0.1';
 const canSave=()=>keeper.up;
+// also while the server is stopped for a moment, entries wait in the browser then
+const canAsk=()=>keeper.up||!!keeper.token;
 const fileName=n=>'Space Runners visitors'+(n>1?' '+n:'')+'.xlsx';
 async function keeperHello(){
  try{
@@ -116,34 +118,33 @@ window.addEventListener('storage',e=>{if(e.key===forgetKey&&visitor&&(e.newValue
 
 function saveVisitor(name,phone){
  const at=visitorTime();
- if(!canSave()||!enqueue({kind:'signup',name,phone,at:at.slice(0,16)}))return false;
+ if(!canAsk()||!enqueue({kind:'signup',name,phone,at:at.slice(0,16)}))return false;
  visitor={name,phone,at};return true
 }
 // after each finished round: noteGame({score,crystals,round,won})
 function noteGame({score,crystals,round,won}){
- return !!visitor&&enqueue({kind:'game',name:visitor.name,phone:visitor.phone,signed:visitor.at.slice(0,16),at:visitorTime(),score:Math.round(score)||0,crystals:crystals||0,round:round||1,result:won?'Won':'Lost'})
+ return !!visitor?.phone&&enqueue({kind:'game',name:visitor.name,phone:visitor.phone,signed:visitor.at.slice(0,16),at:visitorTime(),score:Math.round(score)||0,crystals:crystals||0,round:round||1,result:won?'Won':'Lost'})
 }
 function clearVisitor(){visitor=null}
 
 // the page
-let signBox=null,signDone,signField,signDeleted=0;
+let signBox=null,signDone,signField,signDeleted=0,signPhone=true;
 const visitorOpen=()=>!!signBox;
 const signGet=q=>signBox.querySelector(q);
 const signLetters=['1234567890','QWERTYUIOP',"ASDFGHJKL'",'ZXCVBNM.-+'];
 function askVisitor(done){
  clearVisitor();closeVisitor();
- if(!canSave())return done();
- signDone=done;
+ signDone=done;signPhone=canAsk();
  const key=(k,row,label=k)=>'<button tabindex="-1" class="k'+row+'" data-key="'+k+'">'+label+'</button>';
  const field=(id,label,more)=>'<label for="'+id+'">'+label+'</label><input id="'+id+'" autocomplete="off" autocorrect="off" spellcheck="false" aria-describedby="signerror" '+more+'>';
  signBox=document.createElement('div');signBox.id='signup';
- signBox.innerHTML='<section role="dialog" aria-label="Sign up"><h1>WHO IS PLAYING?</h1><div class="signform">'
-  +field('signname','NAME','type="text" maxlength="80" autocapitalize="words" enterkeyhint="next"')
-  +field('signphone','PHONE NUMBER','type="tel" maxlength="24" enterkeyhint="done" placeholder="90000 00001"')
+ signBox.innerHTML='<section role="dialog" aria-label="Sign up"><h1>WHO IS PLAYING?</h1><div class="signform'+(signPhone?'':' nameonly')+'">'
+  +field('signname','NAME','type="text" maxlength="80" autocapitalize="words" enterkeyhint="'+(signPhone?'next':'done')+'"')
+  +(signPhone?field('signphone','PHONE NUMBER','type="tel" maxlength="24" enterkeyhint="done" placeholder="90000 00001"'):'')
   +'<p id="signerror" role="alert"></p><div class="signkeys">'+signLetters.map((row,i)=>[...row].map(k=>key(k,i)).join('')).join('')+key(' ',4,'SPACE')+key('del',4,'DELETE')+key('next',4,'NEXT')+'</div>'
-  +'<p class="signnote">Saved only on this laptop. We may contact you about the hackathon.</p></div>'
-  +'<div class="signends"><button class="primary signsave"><i class="tri"></i>SAVE AND PLAY</button><button class="second signskip">SKIP</button></div>'
-  +'<div class="hint signhint-key"><kbd>ENTER</kbd>next, then save<kbd>ESC</kbd>skip</div><div class="hint signhint-pad"><kbd>D-PAD</kbd>move<kbd class="a">A</kbd>type<kbd class="b">B</kbd>delete, or skip when empty<kbd>START</kbd>save</div></section>';
+  +'<p class="signnote">'+(signPhone?'Saved only on this laptop. We may contact you about the hackathon.':'Your first name is shown in the top five on this device.')+'</p></div>'
+  +'<div class="signends"><button class="primary signsave"><i class="tri"></i>'+(signPhone?'SAVE AND PLAY':'PLAY')+'</button><button class="second signskip">SKIP</button></div>'
+  +'<div class="hint signhint-key"><kbd>ENTER</kbd>'+(signPhone?'next, then save':'play')+'<kbd>ESC</kbd>skip</div><div class="hint signhint-pad"><kbd>D-PAD</kbd>move<kbd class="a">A</kbd>type<kbd class="b">B</kbd>delete, or skip when empty<kbd>START</kbd>save</div></section>';
  document.body.append(signBox);document.body.classList.add('signing');
  signField=signGet('#signname');signMark();
  signBox.addEventListener('focusin',e=>{if(e.target.matches('input')){signField=e.target;signMark()}});
@@ -177,7 +178,7 @@ function signMark(){
  const phone=signField.id==='signphone';
  for(const f of signBox.querySelectorAll('input'))f.classList.toggle('on',f===signField);
  for(const b of signBox.querySelectorAll('[data-key]'))b.disabled=phone&&!/^(\d|\+|del|next)$/.test(b.dataset.key);
- signGet('[data-key=next]').textContent=phone?'DONE':'NEXT'
+ signGet('[data-key=next]').textContent=phone||!signPhone?'DONE':'NEXT'
 }
 function signError(text,field){
  signGet('#signerror').textContent=text;
@@ -188,7 +189,7 @@ function signError(text,field){
 function signType(k){
  const f=signField,phone=f.id==='signphone';
  if(k==='next'){
-  if(phone)return signGet('.signsave').focus();
+  if(phone||!signPhone)return signGet('.signsave').focus();
   signField=signGet('#signphone');signMark();return signHome()
  }
  signError('');
@@ -198,8 +199,10 @@ function signType(k){
  f.value+=/(^|[ '.-])$/.test(f.value)?k:k.toLowerCase()
 }
 function signSave(){
- const nameBox=signGet('#signname'),phoneBox=signGet('#signphone'),name=cleanName(nameBox.value),phone=cleanPhone(phoneBox.value);
+ const nameBox=signGet('#signname'),name=cleanName(nameBox.value);
  if(!name)return signError('Please type your name, 2 to 40 characters. Or press SKIP to just play.',nameBox);
+ if(!signPhone){visitor={name,phone:'',at:visitorTime()};return signClose()}
+ const phoneBox=signGet('#signphone'),phone=cleanPhone(phoneBox.value);
  if(!phone)return signError('Please check the number: 10 digits, starting with 6, 7, 8 or 9. Other countries start with +.',phoneBox);
  if(!saveVisitor(name,phone))return signError('This could not be saved. Please tell the people at the stall, or press SKIP to play.',phoneBox);
  signClose()
@@ -224,11 +227,11 @@ function visitorKey(action,event){
  if(action!=='press')return;
  if(!inField){if(signBox.contains(now))now.click();else signHome();return}
  if(!keyboard)return signHome();
- if(now.id==='signname')signGet('#signphone').focus();else signSave()
+ if(now.id==='signname'&&signPhone)signGet('#signphone').focus();else signSave()
 }
 function signMove(d){
  const row=q=>[...signBox.querySelectorAll(q)].filter(b=>!b.disabled&&b.getClientRects().length);
- const beside=signGet('#signname').offsetTop===signGet('#signphone').offsetTop;
+ const beside=signPhone&&signGet('#signname').offsetTop===signGet('#signphone').offsetTop;
  const rows=[...beside?['input']:['#signname','#signphone'],'.k0','.k1','.k2','.k3','.k4','.signends button'].map(row).filter(r=>r.length);
  const now=document.activeElement,r=rows.findIndex(r=>r.includes(now));
  if(r<0)return signHome();

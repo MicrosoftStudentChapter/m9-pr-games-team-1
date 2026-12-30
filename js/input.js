@@ -66,7 +66,6 @@ const hints={
   skies:cap('↑ ↓ ← →')+'look'+cap('ENTER')+'choose'+cap('ESC')+'back',
   menu:cap('↑ ↓')+'move'+cap('ENTER')+'select'+cap('ESC')+'back',
   features:cap('↑ ↓')+'move'+cap('← →')+'change'+cap('ESC')+'back',
-  letters:'Type, or use'+cap('↑ ↓ ← →')+cap('ENTER')+'save'+cap('ESC')+'skip',
   result:cap('ENTER')+'select'+cap('ESC')+'main menu',
   help:howRow(cap('W')+cap('↑'),'Run forward')+howRow(cap('A')+cap('D')+cap('← →'),'Turn at the next opening or corner')+howRow(cap('S')+cap('↓'),'Turn around')+howRow('Press early','Keeps one turn ready')+howRow(cap('SPACE'),'Ability: the dog boosts, the panda phases')+howRow(cap('M'),'Change the map')+howRow(cap('P'),'Pause')
  },
@@ -79,7 +78,6 @@ const hints={
   skies:dpad+'look'+padA+'choose'+padB+'back',
   menu:dpad+'move'+padA+'select'+padB+'back',
   features:dpad+'move and change'+padB+'back',
-  letters:dpad+'change letters'+padA+'save'+padB+'skip'+cap('START')+'try again',
   result:padA+'select'+padB+'main menu',
   help:howRow(dpad+'↑','Run forward')+howRow(dpad+'← →','Turn at the next opening or corner')+howRow(dpad+'↓','Turn around')+howRow('LEFT STICK','Same as the D-pad')+howRow('Press early','Keeps one turn ready')+howRow(padA,'Ability: the dog boosts, the panda phases')+howRow(padX,'Change the map')+howRow(cap('START'),'Pause')
  },
@@ -107,7 +105,7 @@ function navItems(){
 function navFocus(){
  if(inPlay()){document.activeElement?.blur();return}
  const root=dialog.open?dialog:screenEl;
- (root.querySelector(dialog.open?'#initials,.row':'.selected')||root.querySelector('.primary')||root.querySelector('button'))?.focus({preventScroll:true})
+ (root.querySelector(dialog.open?'.row':'.selected')||root.querySelector('.primary')||root.querySelector('button'))?.focus({preventScroll:true})
 }
 // going up or down, a button above or below counts as straight ahead even if it is wider
 function nearest(from,items,d){
@@ -127,7 +125,6 @@ function nearest(from,items,d){
 const waiting=()=>performance.now()<menuGuard||['WON','LOST'].includes(state)&&!round.shown;
 function navMove(d){
  if(waiting())return;
- if(asking())return moveLetter(d);
  const items=navItems(),now=document.activeElement,i=items.indexOf(now);
  if(i<0)return navFocus();
  let to;
@@ -145,7 +142,6 @@ function navMove(d){
 function navPress(){
  if(waiting())return;
  const now=document.activeElement;
- if(asking()&&(now.tagName!=='BUTTON'||now.closest('#initials'))){submit();fx('ui');return}
  if(!navItems().includes(now))return navFocus();
  if(now.matches('.card')){begin();fx('ui')}else now.click()
 }
@@ -175,11 +171,7 @@ window.addEventListener('keydown',e=>{
   else if(k==='p'||k==='escape')pause();
   return
  }
- if(asking()){
-  if(/^[a-z0-9]$/.test(k)){e.preventDefault();if(!e.repeat)typeLetter(k.toUpperCase());return}
-  if(k==='backspace'){e.preventDefault();moveLetter(2);return}
-  if(k===' '&&!document.activeElement.matches('[data-do=submit],[data-do=close]')){e.preventDefault();return}
- }
+
  if(d!=null){e.preventDefault();if(!e.repeat||!oldKeys.has(k))navMove(d)}
  else if(k==='enter'||k===' '){e.preventDefault();if(!e.repeat)navPress()}
  else if(k==='escape'){e.preventDefault();if(!e.repeat)navBack()}

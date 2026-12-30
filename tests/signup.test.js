@@ -64,7 +64,7 @@ test('names',()=>{
 test('no local server: nothing is asked and nothing is stored',async()=>{
  for(const where of [{protocol:'file:',hostname:''},{protocol:'https:',hostname:'htmlpreview.github.io'},{base:'http://127.0.0.1:9'}]){
   const b=tab(where);await b.run('keeperHello()');assert.equal(b.run('canSave()'),false);
-  let done=0;b.run('askVisitor')(()=>done++);assert.equal(done,1);assert.equal(signup(b,'Asha Test','+919000000001'),false);assert.equal(game(b,5),false);assert.deepEqual(b.data,{})
+  assert.equal(b.run('canAsk()'),false);assert.equal(signup(b,'Asha Test','+919000000001'),false);assert.equal(game(b,5),false);assert.deepEqual(b.data,{})
  }
 });
 test('full browser storage is reported',()=>{const b=tab({full:true});b.run('keeper.up=true');assert.equal(signup(b,'Asha Test','+919000000001'),false);assert.equal(b.run('visitor'),null)});

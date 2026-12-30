@@ -40,7 +40,7 @@ const adminPage=keeperPage&&location.hash==='#admin';
 function menu(){
  if(round)cut();
  if(state==='DEMO')stopDemo();
- clearVisitor();state='MENU';round=null;level=1;letters=[0,0,0];
+ clearVisitor();state='MENU';round=null;level=1;guest={};
  page('<canvas class="mascot" width="300" height="160"></canvas><canvas class="logo" aria-label="Pixel Panic" width="400" height="192"></canvas><div class="edition">&#9670; &nbsp;SPACE RUNNERS&nbsp; &#9670;</div><div class="tag">9 CRYSTALS. 60 SECONDS. ZERO MERCY.</div><div class="big">'+primary('PLAY','play')+'<button class="primary alt" data-do="info">INFO</button></div>'+featureRow(mazeChoice)+'<div class="more">'+link('Features','features')+link('Scores','best')+(adminPage?link('Download Excel','sheet'):'')+'</div>',false,'home');
  logo($('.logo'));showFeatures()
 }
@@ -94,35 +94,28 @@ function board(){
 function result(){
  cut();idleFrom=performance.now();
  if(typeof noteGame==='function')noteGame({score:round.score,crystals:round.taken,round:round.level,won:state==='WON'});
- const who=topFive(round)&&shortName(visitor?.name),rank=who?addScore(who,visitor):0;
+ const who=topFive(round)&&(firstName(visitor?.name)||'GUEST'),rank=who?addScore(who,visitor||guest):0;
  const win=state==='WON',late=!win&&round.time>=60;
  page('<h1 style="color:'+(win?'var(--ice)':'var(--pink)')+'">'+(win?'ROUND '+round.level+' CLEARED':late?'OUT OF TIME!':'THE PANIC GOT YOU!')+'</h1><b>'+pad(round.score)+'</b><p>'+(win?'ON':'ROUND '+round.level+' ·')+' TRY '+round.tries+'</p>'+(rank?'<p class="rank">'+esc(who)+' IS NUMBER '+rank+' IN THE TOP FIVE</p>':'')+'<p>CRYSTALS　'+round.taken+' / 9</p>'+primary(win?'NEXT ROUND':'TRY AGAIN','begin')+link('Main menu','menu'),false,'result');
  screenEl.firstChild.className='result';
  // short wait so nobody skips this by mistake
  menuGuard=performance.now()+300;padRepeat=0;oldKeys=new Set(downKeys);
- if(!who&&topFive(round))askInitials()
 }
-const letterSet='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-let letters=[0,0,0],slot=0;
 // a short board still needs a decent run
 const topFive=r=>r.taken>2&&r.score>(scores[4]?.score??0);
-// Asha Rao becomes ASHA R. digits are dropped, nobody's number goes on the board
-function shortName(name){
- const [first='',...rest]=(name||'').replace(/\d/g,'').trim().toUpperCase().split(/\s+/).map(w=>[...w]);
- if(!first.length)return '';
- const last=rest.length?' '+rest.at(-1)[0]:'';
- return first.slice(0,12-last.length).join('')+last
-}
+// Asha Rao becomes ASHA. digits are dropped, nobody's number goes on the board
+const firstName=name=>[...(name||'').replace(/\d/g,'').trim().toUpperCase().split(/\s+/)[0]].slice(0,14).join('');
 // one line per visitor, their best one. returns the place on the board or 0
-let mine;
+let mine,guest={}; // guest: somebody who skipped the name
 function addScore(name,who){
- if(who&&mine?.who===who&&scores.includes(mine.entry)){
+ if(mine?.who===who&&scores.includes(mine.entry)){
   if(mine.entry.score>=round.score)return 0;
   scores=scores.filter(s=>s!==mine.entry)
  }
  const entry={name,score:round.score};
  // so the organiser page can take this person off the board. never shown
- if(who){entry.phone=who.phone;mine={who,entry}}
+ if(who.phone)entry.phone=who.phone;
+ mine={who,entry};
  scores.push(entry);scores.sort((a,b)=>b.score-a.score);scores.length=Math.min(5,scores.length);
  save('scores',scores);$('#record').textContent=pad(scores[0].score);return scores.indexOf(entry)+1
 }
@@ -132,22 +125,6 @@ window.addEventListener('storage',e=>{
  scores=read('scores',[]);$('#record').textContent=pad(scores[0]?.score||0);
  if(state==='DEMO'&&$('.board'))$('.board').innerHTML=boardRows()||noScores
 });
-const asking=()=>dialog.open&&!!$('#initials');
-function askInitials(){
- slot=0;
- popup(round.score>(scores[0]?.score||0)?'NEW BEST!':'TOP FIVE!','<p>ENTER YOUR INITIALS</p><div id="initials" tabindex="0" role="group" aria-label="Initials">'+letters.map((_,i)=>'<div><button tabindex="-1" data-do="letter" data-i="'+i*2+'" aria-label="Next letter">▲</button><b></b><button tabindex="-1" data-do="letter" data-i="'+(i*2+1)+'" aria-label="Previous letter">▼</button></div>').join('')+'</div>'+primary('SAVE','submit')+link('Skip','close')+hint('letters'));showLetters()
-}
-function showLetters(){document.querySelectorAll('#initials b').forEach((b,i)=>{b.textContent=letterSet[letters[i]];b.parentNode.classList.toggle('on',i===slot)})}
-function moveLetter(d){
- if(d===0||d===2)slot=Math.max(0,Math.min(2,slot+(d?-1:1)));
- else letters[slot]=(letters[slot]+(d===3?1:letterSet.length-1))%letterSet.length;
- showLetters()
-}
-function typeLetter(c){letters[slot]=letterSet.indexOf(c);slot=Math.min(2,slot+1);showLetters()}
-function submit(){
- if(!asking())return;
- addScore(letters.map(i=>letterSet[i]).join(''));closeBox()
-}
 function label(q,s){let el=$(q);if(el.textContent!==s)el.textContent=s}
 function hud(r){
  let lv=difficulty(r.time).level;
@@ -184,14 +161,13 @@ function extras(r){
  $('#beat').style.opacity=state!=='PLAYING'?0:calm.matches?(r.danger||0)*.6:Math.min(1,(r.beat||0)+(r.danger||0)*.3);
  document.body.classList.toggle('replay',inReplay())
 }
-const actions={sheet:()=>{location.href='organiser.html#download'},play:()=>canSave()?askVisitor(select):select(),info,menu,pick,begin,skies:skyPage,skyuse:useSky,skyback:()=>features(true),
+const actions={sheet:()=>{location.href='organiser.html#download'},play:()=>askVisitor(select),info,menu,pick,begin,skies:skyPage,skyuse:useSky,skyback:()=>features(true),
  // a second press lands on APPLY
  sky(_,b){markSky(b);if(!document.body.classList.contains('pointer'))dialog.querySelector('.primary').focus({preventScroll:true})},
- features:()=>features(),help,pause,resume,close:closeBox,sound:audioSettings,best:board,submit,
+ features:()=>features(),help,pause,resume,close:closeBox,sound:audioSettings,best:board,
  // click a choice, or the row for the next one
  set(_,row,hit){const c=hit.closest('[data-v]'),k=row.dataset.k;if(c)setFeature(k,choicesOf(k)[c.dataset.v][0]);else changeFeature(k,1)},
  defaults:featureDefaults,
- letter(i){slot=i>>1;moveLetter(i&1?1:3)},
  ability(){if(state==='PLAYING')activate(round.p)}};
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||b.disabled||!b.isConnected||visitorOpen())return;
