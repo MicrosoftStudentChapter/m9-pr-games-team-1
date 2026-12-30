@@ -1,1 +1,1 @@
-<https://microsoftstudentchapter.github.io/m9-pr-games-team-1/>
+[Play Pixel Panic 3D](https://anweshsinghal99-maker.github.io/pixel-panic/naman/3d.html)
