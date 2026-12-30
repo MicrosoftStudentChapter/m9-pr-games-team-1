@@ -1,1 +1,8 @@
-// Controls are absolute now, see steer() in js/player.js. Kept because index.html loads it.
+// Keys follow the runner: 0 right, 1 turn around, 2 left, 3 run on. Call once per press.
+// Gives the direction in the maze for steer().
+function worldDir(p,key){
+ const at=p.next??p.n;
+ // the last turn is about to happen, so a left or right now is meant for after it
+ p.chain=key%2===0&&p.moving&&p.wish!=null&&p.wish%2!==p.d%2&&graph[at][p.wish]!=null;
+ return p.ask=((p.chain?p.wish:p.d)+[1,2,3,0][key])%4
+}
