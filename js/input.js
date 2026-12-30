@@ -7,29 +7,51 @@ function setMode(m,pointer=false){
  if(m===inputMode&&document.body.dataset.input)return;
  inputMode=m;document.body.dataset.input=m;prompts()
 }
-// held directions, newest last. a press is turned into a map direction once,
-// so holding left makes one left turn and not circles
-const heldDirs=[];
-function hold(id,key,pressed){
- let h=heldDirs.find(h=>h.id===id);
- if(h&&!pressed)return;
- if(h)heldDirs.splice(heldDirs.indexOf(h),1);
- heldDirs.push(h={id,done:true});
- if(!pressed||!inPlay())return;
- const p=round.p;expire();
- h.d=worldDir(p,key);h.from=p.d;h.done=false;
- steer(p,h.d);expire()
+// The last direction pressed. It is turned into a maze direction once and steered with
+// until the runner takes it or the key is let go. Older keys never come back.
+let pushed=null;
+const downKeys=new Set();let oldKeys=new Set();
+function push(id,key){
+ const p=round.p;pushed={id,d:worldDir(p,key),from:p.d};
+ steer(p,pushed.d);settle()
 }
-// after any turn the old presses mean nothing. running forward has nothing left to do
-function expire(){for(const h of heldDirs)if(h.from!==round.p.d||h.d===round.p.d)h.done=true}
-function drop(id){
- const i=heldDirs.findIndex(h=>h.id===id);if(i<0)return;
- heldDirs.splice(i,1);keepWish()
-}
-// steer the newest again every frame until it is taken
+function settle(){if(pushed&&(pushed.from!==round.p.d||pushed.d===round.p.d))pushed=null}
 function keepWish(){
- if(!heldDirs.length||!inPlay())return;
- expire();const h=heldDirs.at(-1);if(!h.done)steer(round.p,h.d)
+ if(!pushed||!inPlay())return;
+ settle();if(pushed)steer(round.p,pushed.d)
+}
+function drop(id){if(pushed?.id===id)pushed=null}
+// a press on the stall screen only opens the menu, and one in the replay only skips it
+const inReplay=()=>state==='LOST'&&!round.shown&&typeof round.replay==='number'&&round.replay<2;
+function anyPress(){
+ idleFrom=performance.now();
+ if(state==='DEMO'){unlock();menu();fx('ui');oldKeys=new Set(downKeys);return true}
+ return skipReplay()
+}
+// back to the stall screen when nobody is there
+let idleFrom=0;
+function idleCheck(){
+ const idle=performance.now()-idleFrom;
+ if(visitorOpen()){if(idle>60000){closeVisitor();attract()}return}
+ if(state==='DEMO'||state==='PAUSED'||inPlay()||round&&!round.shown)return;
+ if(idle>30000)attract()
+}
+// controller vibration: [start, length, light motor, heavy motor], times in ms
+const rumbles={
+ crystal:[[0,90,.45,0]],near:[[0,120,.7,.2]],shield:[[0,180,.5,.35]],hit:[[0,320,.8,.9]],caught:[[0,600,1,1]],
+ win:[[0,110,.5,.3],[170,110,.6,.4],[340,320,.9,.7]],heart:[[0,60,.1,.3],[150,80,.05,.2]]
+};
+let padUsed=-1,rumbleEnd=0,rumbleId=0;
+function buzz(kind){
+ const now=performance.now(),list=rumbles[kind];
+ if(!list||!setting('vibration')||inputMode!=='gamepad'||state==='DEMO')return;
+ if(kind==='heart'&&now<rumbleEnd)return; // never cuts a stronger one short
+ const id=++rumbleId,[at,len]=list.at(-1);if(kind!=='heart')rumbleEnd=now+at+len;
+ for(const [at,len,weak,strong] of list)at?setTimeout(()=>{if(id===rumbleId)rumble(len,weak,strong)},at):rumble(len,weak,strong)
+}
+function rumble(duration,weakMagnitude,strongMagnitude){
+ // not every controller or browser can do it
+ try{navigator.getGamepads()[padUsed]?.vibrationActuator?.playEffect?.('dual-rumble',{startDelay:0,duration,weakMagnitude,strongMagnitude})?.catch(()=>{})}catch{}
 }
 // button hints for each device
 const cap=(t,c='')=>'<kbd class="'+c+'">'+t+'</kbd>',padA=cap('A','a'),padB=cap('B','b'),padX=cap('X','x'),padY=cap('Y','y'),dpad=cap('D-PAD');
@@ -38,23 +60,33 @@ const hints={
  keyboard:{
   home:cap('↑ ↓ ← →')+'or'+cap('WASD')+'move'+cap('ENTER')+'select',
   runner:cap('← →')+'choose'+cap('ENTER')+'start'+cap('ESC')+'back',
+  keys:cap('↑')+'run'+cap('← →')+'turn'+cap('↓')+'turn around'+cap('SPACE')+'ability',
+  stall:'PRESS ANY BUTTON',
+  info:cap('ESC')+'back',
+  skies:cap('↑ ↓ ← →')+'look'+cap('ENTER')+'choose'+cap('ESC')+'back',
   menu:cap('↑ ↓')+'move'+cap('ENTER')+'select'+cap('ESC')+'back',
   features:cap('↑ ↓')+'move'+cap('← →')+'change'+cap('ESC')+'back',
   letters:'Type, or use'+cap('↑ ↓ ← →')+cap('ENTER')+'save'+cap('ESC')+'skip',
   result:cap('ENTER')+'select'+cap('ESC')+'main menu',
-  help:howRow(cap('W')+cap('↑'),'Run forward')+howRow(cap('A')+cap('D')+cap('← →'),'Turn at the next opening')+howRow(cap('S')+cap('↓'),'Turn around')+howRow('Press early','The turn waits for its opening')+howRow(cap('SPACE'),'Ability: Glitch boosts, Shadow phases')+howRow(cap('M'),'Change the map')+howRow(cap('P'),'Pause')
+  help:howRow(cap('W')+cap('↑'),'Run forward')+howRow(cap('A')+cap('D')+cap('← →'),'Turn at the next opening or corner')+howRow(cap('S')+cap('↓'),'Turn around')+howRow('Press early','Keeps one turn ready')+howRow(cap('SPACE'),'Ability: the dog boosts, the panda phases')+howRow(cap('M'),'Change the map')+howRow(cap('P'),'Pause')
  },
  gamepad:{
   home:dpad+'move'+padA+'select'+padY+'features',
   runner:dpad+'choose'+padA+'start'+padB+'back',
+  keys:dpad+'↑ run　← → turn　↓ turn around'+padA+'ability',
+  stall:'PRESS ANY BUTTON',
+  info:padB+'back',
+  skies:dpad+'look'+padA+'choose'+padB+'back',
   menu:dpad+'move'+padA+'select'+padB+'back',
   features:dpad+'move and change'+padB+'back',
   letters:dpad+'change letters'+padA+'save'+padB+'skip'+cap('START')+'try again',
   result:padA+'select'+padB+'main menu',
-  help:howRow(dpad+'↑','Run forward')+howRow(dpad+'← →','Turn at the next opening')+howRow(dpad+'↓','Turn around')+howRow('Press early','The turn waits for its opening')+howRow(padA,'Ability: Glitch boosts, Shadow phases')+howRow(padX,'Change the map')+howRow(cap('START'),'Pause')
+  help:howRow(dpad+'↑','Run forward')+howRow(dpad+'← →','Turn at the next opening or corner')+howRow(dpad+'↓','Turn around')+howRow('Press early','Keeps one turn ready')+howRow(padA,'Ability: the dog boosts, the panda phases')+howRow(padX,'Change the map')+howRow(cap('START'),'Pause')
  },
  touch:{
-  help:howRow('Swipe up','Run forward')+howRow('Swipe left or right','Turn at the next opening')+howRow('Swipe down','Turn around')+howRow('Swipe early','The turn waits for its opening')+howRow('Tap the ability','Glitch boosts, Shadow phases')+howRow('Tap Ⅱ','Pause')
+  keys:'Swipe up to run, left or right to turn, down to turn around',
+  stall:'TAP TO PLAY',
+  help:howRow('Swipe up','Run forward')+howRow('Swipe ← →','Turn at the next opening or corner')+howRow('Swipe down','Turn around')+howRow('Swipe early','Keeps one turn ready')+howRow('Tap the ability','The dog boosts, the panda phases')+howRow('Tap Ⅱ','Pause')
  }
 };
 const hint=name=>'<div class="hint for-'+name+'" data-hint="'+name+'">'+(hints[inputMode][name]||'')+'</div>';
@@ -75,17 +107,18 @@ function navItems(){
 function navFocus(){
  if(inPlay()){document.activeElement?.blur();return}
  const root=dialog.open?dialog:screenEl;
- (root.querySelector('#initials,.selected,.row')||root.querySelector('.primary')||root.querySelector('button'))?.focus({preventScroll:true})
+ (root.querySelector(dialog.open?'#initials,.row':'.selected')||root.querySelector('.primary')||root.querySelector('button'))?.focus({preventScroll:true})
 }
-// 40px so near ties keep the first one
+// going up or down, a button above or below counts as straight ahead even if it is wider
 function nearest(from,items,d){
- const middle=b=>{const r=b.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]};
- const [x,y]=middle(from),[dx,dy]=dirs[d];let best,score=Infinity,far,edge=-4;
+ const middle=b=>{const r=b.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2,r.width/2]};
+ const [x,y,half]=middle(from),[dx,dy]=dirs[d];let best,score=Infinity,far,edge=-4;
  for(const b of items){
   if(b===from)continue;
-  const [bx,by]=middle(b),along=(bx-x)*dx+(by-y)*dy,side=Math.abs((bx-x)*dy)+Math.abs((by-y)*dx);
+  const [bx,by,wide]=middle(b),along=(bx-x)*dx+(by-y)*dy,away=Math.abs(bx-x);
+  const side=dx?Math.abs(by-y):Math.max(0,away-half-wide)+away*.05;
   if(dx&&side>40)continue;
-  if(along>4&&along+side*2<score-40){score=along+side*2;best=b}
+  if(along>4&&along+side*2<score-4){score=along+side*2;best=b}
   if(along<edge){edge=along;far=b}
  }
  return best||far
@@ -98,12 +131,14 @@ function navMove(d){
  const items=navItems(),now=document.activeElement,i=items.indexOf(now);
  if(i<0)return navFocus();
  let to;
- if(dialog.open){
-  if(now.dataset.k&&(d===0||d===2))return changeFeature(now.dataset.k,d?-1:1);
+ if(now.dataset.k&&(d===0||d===2))return changeFeature(now.dataset.k,d?-1:1);
+ if(state==='INFO'&&!dialog.open&&d%2){screenEl.firstChild.scrollBy({top:d===1?140:-140,behavior:'smooth'});return}
+ if(dialog.open&&!$('.skies')){
   to=items[(i+(d<2?1:items.length-1))%items.length]
  }else to=nearest(now,items,d);
  if(!to)return;
  if(to.matches('.card')&&!now.matches('.card'))to=$('.selected')||to;
+ if(to.matches('.sky'))markSky(now.matches('.sky')?to:to=$('.sky.on'));
  to.focus({preventScroll:true});to.scrollIntoView({block:'nearest'});
  if(to.matches('.card'))pick(Number(to.dataset.i))
 }
@@ -116,20 +151,26 @@ function navPress(){
 }
 function navBack(){
  if(waiting())return;
- if(dialog.open){if(dialog.querySelector('[data-do=resume]'))resume();else closeBox()}
- else if(state==='CHARACTER_SELECTION'||round?.shown)menu();
+ if(dialog.open){if(dialog.querySelector('[data-do=resume]'))resume();else if(dialog.querySelector('.skies'))features(true);else closeBox()}
+ else if(['CHARACTER_SELECTION','INFO'].includes(state)||round?.shown)menu();
  else return;
  fx('ui')
 }
 
+// the sign up page gets these keys, everything else is typed into its fields
+const formKeys={arrowright:0,arrowdown:1,arrowleft:2,arrowup:3,enter:'press',escape:'back'};
 window.addEventListener('keydown',e=>{
- if(e.ctrlKey||e.metaKey||e.altKey)return;
+ idleFrom=performance.now();
+ if(e.ctrlKey||e.metaKey||e.altKey||/^F\d+$/.test(e.key))return;
  const k=e.key.toLowerCase(),d=keys[k];
- setMode('keyboard');unlock();if(d!=null)hold(k,d,!e.repeat);
+ setMode('keyboard');unlock();downKeys.add(k);
+ if(visitorOpen()){const a=formKeys[k];if(a!=null&&!(e.repeat&&isNaN(a)))visitorKey(a,e);return}
+ if(!e.repeat&&anyPress()){e.preventDefault();return}
  if(inPlay()){
   if(d!=null||k===' '||k==='escape')e.preventDefault();
   if(e.repeat)return;
-  if(k===' ')actions.ability();
+  if(d!=null)push(k,d);
+  else if(k===' ')actions.ability();
   else if(k==='m')cycleMap();
   else if(k==='p'||k==='escape')pause();
   return
@@ -139,53 +180,63 @@ window.addEventListener('keydown',e=>{
   if(k==='backspace'){e.preventDefault();moveLetter(2);return}
   if(k===' '&&!document.activeElement.matches('[data-do=submit],[data-do=close]')){e.preventDefault();return}
  }
- if(d!=null){e.preventDefault();if(!e.repeat||!heldDirs.find(h=>h.id===k)?.old)navMove(d)}
+ if(d!=null){e.preventDefault();if(!e.repeat||!oldKeys.has(k))navMove(d)}
  else if(k==='enter'||k===' '){e.preventDefault();if(!e.repeat)navPress()}
  else if(k==='escape'){e.preventDefault();if(!e.repeat)navBack()}
  else if(k==='p'&&state==='PAUSED'&&!e.repeat)resume()
 });
 window.addEventListener('keyup',e=>{
+ const k=e.key.toLowerCase();downKeys.delete(k);oldKeys.delete(k);drop(k);
  // mac hides keyups while cmd is down
- if(e.key==='Meta')heldDirs.length=0;else drop(e.key.toLowerCase())
+ if(k==='meta'){downKeys.clear();oldKeys.clear();pushed=null}
 });
 // space already worked on keydown, don't click twice
-window.addEventListener('keyup',e=>{if(e.key===' '&&document.activeElement.tagName==='BUTTON')e.preventDefault()});
+window.addEventListener('keyup',e=>{if(e.key===' '&&!visitorOpen()&&document.activeElement.tagName==='BUTTON')e.preventDefault()});
 for(const type of ['pointerdown','pointermove'])window.addEventListener(type,e=>{
  if(type==='pointermove'&&Math.abs(e.movementX)+Math.abs(e.movementY)<3)return;
- setMode(e.pointerType==='mouse'?'keyboard':'touch',true)
+ idleFrom=performance.now();
+ setMode(e.pointerType==='mouse'?'keyboard':'touch',true);
+ if(type==='pointerdown'){usedUp=anyPress();if(usedUp)e.stopPropagation()}
 },true);
+// the click that belongs to a press that is already used
+let usedUp=false;
+window.addEventListener('click',e=>{if(usedUp&&e.detail){usedUp=false;e.stopPropagation();e.preventDefault()}},true);
 
 // controller: d-pad, A B X Y and start. sticks and bumpers are ignored
-const padButtons=[0,1,2,3,9,12,13,14,15],padSteer={12:3,13:1,14:2,15:0},padHeld={};
+const padButtons=[0,1,2,3,9,12,13,14,15],padMask=padButtons.reduce((m,b)=>m|1<<b,0),padSteer={12:3,13:1,14:2,15:0},padHeld={};
 let padSync=false,padRepeat=0,padOwner=0,padNext=0;
 function padPoll(ms){
  requestAnimationFrame(padPoll);
  let list=[];try{list=navigator.getGamepads?.()||[]}catch{}
  for(let i=0;i<Math.max(4,list.length);i++){
   const g=list[i],known=i in padHeld;
-  if(!g||!g.connected){if(known){delete padHeld[i];for(const b in padSteer)drop(i+':'+b);padGone()}continue}
-  let now=0;for(const b of padButtons)if(g.buttons[b]?.pressed)now|=1<<b;
-  const hit=now&~(padHeld[i]||0);padHeld[i]=now;
+  if(!g||!g.connected){if(known){delete padHeld[i];if(pushed?.id[0]==i)pushed=null;padGone()}continue}
+  let now=0;g.buttons.forEach((b,j)=>{if(b.pressed)now|=1<<j});
+  let hit=now&~(padHeld[i]||0);padHeld[i]=now;if(now){idleFrom=performance.now();padUsed=i}
   // first press only wakes the controller
-  if(!known||padSync){if(!known)padFound();if(now)padWake();padRepeat=0;continue}
-  for(const b in padSteer)now>>b&1?hold(i+':'+b,padSteer[b],hit>>b&1):drop(i+':'+b);
+  if(!known||padSync){if(!known){padFound();if(now&&!visitorOpen())anyPress()}if(now)padWake();padRepeat=0;continue}
+  for(const b in padSteer)if(!(now>>b&1))drop(i+':'+b);
+  if(hit&&!visitorOpen()&&anyPress()){setMode('gamepad');padWake();padRepeat=0;continue}
+  hit&=padMask;
   if(hit){
    setMode('gamepad');padWake();padRepeat=0;
    for(const b of padButtons)if(hit>>b&1){
     if(b>9&&!inPlay()){padRepeat=b;padOwner=i;padNext=ms+400}
-    padPress(b)
+    padPress(b,i+':'+b)
    }
   }else if(padRepeat&&padOwner===i){
    if(inPlay()||!(now>>padRepeat&1))padRepeat=0;
    else if(ms>=padNext){padNext=ms+120;padPress(padRepeat)}
   }
  }
- padSync=false;keepWish()
+ padSync=false;keepWish();idleCheck()
 }
-function padPress(b){
+function padPress(b,id){
  const d=padSteer[b];
+ if(visitorOpen()){const a=d??{0:'press',1:'back',9:'start'}[b];if(a!=null)visitorKey(a);return}
  if(inPlay()){
-  if(b===0)actions.ability();
+  if(d!=null)push(id,d);
+  else if(b===0)actions.ability();
   else if(b===2)cycleMap();
   else if(b===9)pause();
   return
@@ -208,5 +259,5 @@ function padGone(){
  pause();toast('CONTROLLER DISCONNECTED')
 }
 // no stuck buttons after alt-tab
-function letGo(){padSync=true;padRepeat=0;heldDirs.length=0;touch=null}
+function letGo(){padSync=true;padRepeat=0;pushed=null;downKeys.clear();oldKeys.clear();touch=null}
 window.addEventListener('blur',letGo);window.addEventListener('focus',letGo);

@@ -1,13 +1,14 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Pixel Panic 3D | Space Runners</title><link rel="stylesheet" href="css/signup.css"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="js3d/style3d.css"><link rel="stylesheet" href="js3d/minimap.css"><link rel="stylesheet" href="css/menus.css"></head>
 <body>
-<canvas id="scene"></canvas><canvas id="cut" aria-hidden="true"></canvas>
+<canvas id="scene"></canvas><canvas id="cut" aria-hidden="true"></canvas><div id="beat"></div>
 <header><button id="best" aria-label="Local leaderboard"><svg viewBox="0 0 24 24"><path d="M6 3H18V9Q18 15 12 16Q6 15 6 9ZM6 5H2Q2 12 7 12M18 5H22Q22 12 17 12M12 16V21M7 21H17"/></svg><span>BEST <b id="record"></b></span></button>
 <button id="pause" aria-label="Pause" hidden>Ⅱ</button><button class="icon" id="sound" aria-label="Sound settings"></button></header>
 <main id="screen"></main>
-<div id="hud" hidden><span id="clock"></span><div id="loot"><canvas id="bag" width="76" height="60"></canvas><span id="count"></span><span id="guard"><svg id="shield" role="img" viewBox="0 0 12 14"><linearGradient id="drain" x2="0" y2="1"><stop stop-color="#7fe3ff" stop-opacity="0"/><stop stop-color="#7fe3ff"/></linearGradient><path d="M2 1H10V2H11V8H10V10H9V11H8V12H7V13H5V12H4V11H3V10H2V8H1V2H2Z"/><path class="crack" d="M7 1V4H5V7H7V10H5V13"/></svg><b id="shieldtime"></b></span></div><span id="points"></span></div>
+<div id="hud" hidden><span id="clock"></span><div id="loot"><canvas id="bag" width="76" height="60"></canvas><span id="count"></span><span id="guard"><svg id="shield" role="img" viewBox="0 0 12 14"><linearGradient id="drain" x2="0" y2="1"><stop stop-color="#7fe3ff" stop-opacity="0"/><stop stop-color="#7fe3ff"/></linearGradient><path d="M2 1H10V2H11V8H10V10H9V11H8V12H7V13H5V12H4V11H3V10H2V8H1V2H2Z"/><path class="crack" d="M7 1V4H5V7H7V10H5V13"/></svg><b id="shieldtime"></b></span></div><span id="points"></span><span id="mult" hidden><b></b><i></i></span></div>
 <footer hidden><span id="level"></span><button id="ability"></button></footer>
 <canvas id="map" width="250" height="170" aria-label="Mini map"></canvas>
-<div id="banner"></div><div id="pop"></div>
+<div id="banner"></div><div id="pop"></div><div id="near" role="status"></div><div id="skip">PRESS ANY BUTTON TO SKIP</div>
+<div id="savestate" hidden></div>
 <div id="toast" popover="manual" role="status"></div>
 <dialog></dialog>
 <script src="vendor/three.min.js"></script>
