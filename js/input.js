@@ -38,8 +38,8 @@ function idleCheck(){
 }
 // controller vibration: [start, length, light motor, heavy motor], times in ms
 const rumbles={
- crystal:[[0,90,.45,0]],near:[[0,120,.7,.2]],shield:[[0,180,.5,.35]],hit:[[0,320,.8,.9]],caught:[[0,600,1,1]],
- win:[[0,110,.5,.3],[170,110,.6,.4],[340,320,.9,.7]],heart:[[0,60,.1,.3],[150,80,.05,.2]]
+ crystal:[[0,150,.9,.4]],near:[[0,190,1,.5]],shield:[[0,260,.9,.7]],hit:[[0,420,1,1]],caught:[[0,750,1,1]],
+ win:[[0,160,.8,.6],[240,160,.9,.8],[480,450,1,1]],heart:[[0,120,.4,.7],[190,110,.3,.5]],test:[[0,900,1,1]]
 };
 let padUsed=-1,rumbleEnd=0,rumbleId=0;
 function buzz(kind){
@@ -81,7 +81,7 @@ const hints={
   features:dpad+'move and change'+padB+'back',
   letters:dpad+'change letters'+padA+'save'+padB+'skip'+cap('START')+'try again',
   result:padA+'select'+padB+'main menu',
-  help:howRow(dpad+'↑','Run forward')+howRow(dpad+'← →','Turn at the next opening or corner')+howRow(dpad+'↓','Turn around')+howRow('Press early','Keeps one turn ready')+howRow(padA,'Ability: the dog boosts, the panda phases')+howRow(padX,'Change the map')+howRow(cap('START'),'Pause')
+  help:howRow(dpad+'↑','Run forward')+howRow(dpad+'← →','Turn at the next opening or corner')+howRow(dpad+'↓','Turn around')+howRow('LEFT STICK','Same as the D-pad')+howRow('Press early','Keeps one turn ready')+howRow(padA,'Ability: the dog boosts, the panda phases')+howRow(padX,'Change the map')+howRow(cap('START'),'Pause')
  },
  touch:{
   keys:'Swipe up to run, left or right to turn, down to turn around',
@@ -205,13 +205,24 @@ window.addEventListener('click',e=>{if(usedUp&&e.detail){usedUp=false;e.stopProp
 // controller: d-pad, A B X Y and start. sticks and bumpers are ignored
 const padButtons=[0,1,2,3,9,12,13,14,15],padMask=padButtons.reduce((m,b)=>m|1<<b,0),padSteer={12:3,13:1,14:2,15:0},padHeld={};
 let padSync=false,padRepeat=0,padOwner=0,padNext=0;
+// left stick works like the D-pad. it has to go back a bit before it lets go,
+// and a new direction must be clear, so a shaky diagonal stays one press
+const sticks={};
+function stickButton(i,g){
+ const x=g.axes?.[0]||0,y=g.axes?.[1]||0,w=Math.abs(x),h=Math.abs(y),old=sticks[i]||0;
+ if(Math.max(w,h)<(old?.4:.55))return sticks[i]=0;
+ const now=w>h?x>0?15:14:y>0?13:12;
+ if(old&&now!==old&&Math.max(w,h)<Math.min(w,h)*1.4)return old;
+ return sticks[i]=now
+}
 function padPoll(ms){
  requestAnimationFrame(padPoll);
  let list=[];try{list=navigator.getGamepads?.()||[]}catch{}
  for(let i=0;i<Math.max(4,list.length);i++){
   const g=list[i],known=i in padHeld;
-  if(!g||!g.connected){if(known){delete padHeld[i];if(pushed?.id[0]==i)pushed=null;padGone()}continue}
+  if(!g||!g.connected){if(known){delete padHeld[i];delete sticks[i];if(pushed?.id[0]==i)pushed=null;padGone()}continue}
   let now=0;g.buttons.forEach((b,j)=>{if(b.pressed)now|=1<<j});
+  const tilt=stickButton(i,g),byStick=tilt&&!(now>>tilt&1);if(tilt)now|=1<<tilt;
   let hit=now&~(padHeld[i]||0);padHeld[i]=now;if(now){idleFrom=performance.now();padUsed=i}
   // first press only wakes the controller
   if(!known||padSync){if(!known){padFound();if(now&&!visitorOpen())anyPress()}if(now)padWake();padRepeat=0;continue}
@@ -222,6 +233,8 @@ function padPoll(ms){
    setMode('gamepad');padWake();padRepeat=0;
    for(const b of padButtons)if(hit>>b&1){
     if(b>9&&!inPlay()){padRepeat=b;padOwner=i;padNext=ms+400}
+    // pushing the stick back to forward must not cancel a waiting turn
+    if(byStick&&b===12&&tilt===12&&inPlay()&&round.p.moving)continue;
     padPress(b,i+':'+b)
    }
   }else if(padRepeat&&padOwner===i){

@@ -158,3 +158,4 @@ dialog[open]{opacity:1}dialog:not([open]){pointer-events:none}
 dialog::backdrop{background:#030214a8;opacity:0;transition:opacity .14s,display .14s allow-discrete,overlay .14s allow-discrete}
 dialog[open]::backdrop{opacity:1;animation:fade .2s}
 @media(prefers-reduced-motion:reduce){section,dialog[open],dialog[open]::backdrop,.playing :is(#hud,footer,#map),#guard.low,main>.hint.for-stall{animation:none}dialog,dialog::backdrop,main:before,#toast,button{transition:none}}
+@media(max-width:500px){dialog.guide{gap:6px;padding-top:10px;padding-bottom:10px}.guide .hint.for-help{gap:4px 12px;font-size:14px}.guide p{font-size:14px;margin:4px 0}}

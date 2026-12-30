@@ -17,7 +17,7 @@ function setFeature(k,v){
  if(k==='music'){music=v;save(k,v);audioIcon()}
  else if(k==='sfx'){sfx=v;save(k,v);audioIcon()}
  else setSetting(k,v);
- if(k==='vibration'&&v)buzz('shield');
+ if(k==='vibration'&&v)buzz('test');
  showFeatures()
 }
 function changeFeature(k,step){

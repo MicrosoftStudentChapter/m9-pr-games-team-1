@@ -46,7 +46,7 @@ function info(){
  const {name,date,place,about,link:url}=eventInfo,when=[date,place].filter(Boolean).map(esc).join(' · ');
  const event=(name?'<h2>'+esc(name)+'</h2>':'')+(when?'<p><strong>'+when+'</strong></p>':'')+(about?'<p>'+esc(about)+'</p>':'')+(url?'<p class="url">'+esc(url)+'</p>':'');
  page('<div class="cols"><div><h2>THE GAME</h2>'+rules+'</div><div><h2>HOW TO PLAY</h2>'+hint('help')+'</div></div>'+(event?'<div class="event">'+event+'</div>':'')+primary('BACK','menu'),false,'info');
- screenEl.firstChild.className='info'
+ screenEl.firstChild.className='info';$('#best').hidden=true
 }
 const animalNames=['','Cat','Dog','Panda'];
 function select(){
