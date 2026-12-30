@@ -1,7 +1,7 @@
 // a bit harder every round, stops at 8
 const levelSteps=n=>Math.min(n,8)-1,phaseLength=n=>15-levelSteps(n)*.5;
 const panicAt=n=>3*phaseLength(n); // panic mode start (seconds)
-const speedStart=3.9,speedRound=.05,speedRise=.01;
+const speedStart=3.8,speedRound=.05,speedRise=.01;
 function difficulty(t,n=round?.level??level){
  return {level:Math.min(3,Math.floor(t/phaseLength(n))),speed:speedStart+levelSteps(n)*speedRound+t*speedRise}
 }
