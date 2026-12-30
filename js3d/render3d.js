@@ -695,7 +695,9 @@ function fogUp(r,playing,dt,snap){
  shared.mist.value.set(near,far);shared.thick.value=thick;
  // colours drift to the new theme
  const k=fogReady?1-Math.exp(-dt*3):1;fogReady=true;
- clearNow.lerp(fogClear,k);denseNow.lerp(fogDense,k);
+ // a background can bring its own fog colour
+ const own=typeof skyFog==='undefined'?null:skyFog;
+ clearNow.lerp(own?mixer.set(own):fogClear,k);denseNow.lerp(own?mixer.set(own):fogDense,k);
  scene.fog.color.copy(clearNow).lerp(denseNow,thick);scene.background.copy(scene.fog.color)
 }
 const clearNow=new THREE.Color(),denseNow=new THREE.Color();let fogReady=false;
