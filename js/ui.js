@@ -50,7 +50,7 @@ function popup(title,content,kind=''){
  dialog.className=kind;dialog.innerHTML='<h2>'+title+'</h2>'+content;if(!dialog.open)dialog.showModal();navFocus();dialog.scrollTop=0
 }
 function help(first=false){
- popup('HOW TO PLAY','<p>Collect <strong>9 crystals</strong> in 60 seconds and dodge the guardians. Two crystals are out at a time. Every crystal thickens the fog.</p><p><strong>One shield</strong> appears each round. Pick it up and it blocks one hit.</p>'+hint('help')+primary(first?'READY':'GOT IT',first?'begin':'close'),'guide')
+ popup('HOW TO PLAY','<p>Collect <strong>9 crystals</strong> in 60 seconds and dodge the guardians. Only one crystal is out at a time, grab it to launch the next. Every crystal thickens the fog.</p><p><strong>One shield</strong> appears each round. Pick it up and it blocks one hit.</p>'+hint('help')+primary(first?'READY':'GOT IT',first?'begin':'close'),'guide')
 }
 let before;
 function pause(){
