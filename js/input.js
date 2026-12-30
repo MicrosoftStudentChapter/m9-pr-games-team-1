@@ -7,6 +7,14 @@ function setMode(m,pointer=false){
  if(m===inputMode&&document.body.dataset.input)return;
  inputMode=m;document.body.dataset.input=m;prompts()
 }
+// held directions, newest last. the newest is steered again every frame
+const heldDirs=[];
+function hold(id,d){if(!heldDirs.some(h=>h.id===id))heldDirs.push({id,d})}
+function drop(id){
+ const i=heldDirs.findIndex(h=>h.id===id);if(i<0)return;
+ heldDirs.splice(i,1);keepWish()
+}
+function keepWish(){if(heldDirs.length&&inPlay())steer(round.p,heldDirs.at(-1).d)}
 // button hints for each device
 const cap=(t,c='')=>'<kbd class="'+c+'">'+t+'</kbd>',padA=cap('A','a'),padB=cap('B','b'),padX=cap('X','x'),padY=cap('Y','y'),dpad=cap('D-PAD');
 const howRow=(k,t)=>'<span>'+k+'</span><span>'+t+'</span>';
@@ -16,21 +24,21 @@ const hints={
   runner:cap('← →')+'choose'+cap('ENTER')+'start'+cap('ESC')+'back',
   menu:cap('↑ ↓')+'move'+cap('ENTER')+'select'+cap('ESC')+'back',
   features:cap('↑ ↓')+'move'+cap('← →')+'change'+cap('ESC')+'back',
-  letters:'Type, or use'+cap('↑ ↓ ← →')+cap('ENTER')+'save',
+  letters:'Type, or use'+cap('↑ ↓ ← →')+cap('ENTER')+'save'+cap('ESC')+'skip',
   result:cap('ENTER')+'select'+cap('ESC')+'main menu',
-  help:howRow(cap('W')+cap('↑'),'Run')+howRow(cap('A')+cap('D')+cap('←')+cap('→'),'Turn at the next opening')+howRow(cap('S')+cap('↓'),'Turn around')+howRow(cap('SPACE'),'Ability: Glitch boosts, Shadow phases')+howRow(cap('M'),'Change the map')+howRow(cap('P'),'Pause')
+  help:howRow(cap('↑ ↓ ← →')+cap('WASD'),'Run that way')+howRow('Press early','Turns at the next opening')+howRow(cap('SPACE'),'Ability: Glitch boosts, Shadow phases')+howRow(cap('M'),'Change the map')+howRow(cap('P'),'Pause')
  },
  gamepad:{
   home:dpad+'move'+padA+'select'+padY+'features',
   runner:dpad+'choose'+padA+'start'+padB+'back',
   menu:dpad+'move'+padA+'select'+padB+'back',
   features:dpad+'move and change'+padB+'back',
-  letters:dpad+'change letters'+padA+'save'+padB+'skip',
+  letters:dpad+'change letters'+padA+'save'+padB+'skip'+cap('START')+'try again',
   result:padA+'select'+padB+'main menu',
-  help:howRow(dpad+'↑','Run')+howRow(dpad+'← →','Turn at the next opening')+howRow(dpad+'↓','Turn around')+howRow(padA,'Ability: Glitch boosts, Shadow phases')+howRow(padX,'Change the map')+howRow(cap('START'),'Pause')
+  help:howRow(dpad,'Run that way')+howRow('Press early','Turns at the next opening')+howRow(padA,'Ability: Glitch boosts, Shadow phases')+howRow(padX,'Change the map')+howRow(cap('START'),'Pause')
  },
  touch:{
-  help:howRow('Swipe up','Run')+howRow('Swipe left or right','Turn at the next opening')+howRow('Swipe down','Turn around')+howRow('Tap the ability','Glitch boosts, Shadow phases')+howRow('Tap Ⅱ','Pause')
+  help:howRow('Swipe','Run that way')+howRow('Swipe early','Turns at the next opening')+howRow('Tap the ability','Glitch boosts, Shadow phases')+howRow('Tap Ⅱ','Pause')
  }
 };
 const hint=name=>'<div class="hint for-'+name+'" data-hint="'+name+'">'+(hints[inputMode][name]||'')+'</div>';
@@ -66,8 +74,11 @@ function nearest(from,items,d){
  }
  return best||far
 }
+// no menu input while a round is ending
+const waiting=()=>performance.now()<menuGuard||['WON','LOST'].includes(state)&&!round.shown;
 function navMove(d){
- if($('#initials'))return moveLetter(d);
+ if(waiting())return;
+ if(asking())return moveLetter(d);
  const items=navItems(),now=document.activeElement,i=items.indexOf(now);
  if(i<0)return navFocus();
  let to;
@@ -81,14 +92,14 @@ function navMove(d){
  if(to.matches('.card'))pick(Number(to.dataset.i))
 }
 function navPress(){
- if(performance.now()<menuGuard)return;
+ if(waiting())return;
  const now=document.activeElement;
- if($('#initials')&&(now.tagName!=='BUTTON'||now.closest('#initials'))){submit();fx('ui');return}
+ if(asking()&&(now.tagName!=='BUTTON'||now.closest('#initials'))){submit();fx('ui');return}
  if(!navItems().includes(now))return navFocus();
  if(now.matches('.card')){start();fx('ui')}else now.click()
 }
 function navBack(){
- if(performance.now()<menuGuard)return;
+ if(waiting())return;
  if(dialog.open){if(dialog.querySelector('[data-do=resume]'))resume();else closeBox()}
  else if(state==='CHARACTER_SELECTION'||round?.shown)menu();
  else return;
@@ -98,7 +109,7 @@ function navBack(){
 window.addEventListener('keydown',e=>{
  if(e.ctrlKey||e.metaKey||e.altKey)return;
  const k=e.key.toLowerCase(),d=keys[k];
- setMode('keyboard');unlock();
+ setMode('keyboard');unlock();if(d!=null)hold(k,d);
  if(inPlay()){
   if(d!=null||k===' '||k==='escape')e.preventDefault();
   if(e.repeat)return;
@@ -108,15 +119,19 @@ window.addEventListener('keydown',e=>{
   else if(k==='p'||k==='escape')pause();
   return
  }
- if($('#initials')){
+ if(asking()){
   if(/^[a-z0-9]$/.test(k)){e.preventDefault();if(!e.repeat)typeLetter(k.toUpperCase());return}
   if(k==='backspace'){e.preventDefault();moveLetter(2);return}
   if(k===' '&&!document.activeElement.matches('[data-do=submit],[data-do=close]')){e.preventDefault();return}
  }
- if(d!=null){e.preventDefault();navMove(d)}
+ if(d!=null){e.preventDefault();if(!e.repeat||!heldDirs.find(h=>h.id===k)?.old)navMove(d)}
  else if(k==='enter'||k===' '){e.preventDefault();if(!e.repeat)navPress()}
  else if(k==='escape'){e.preventDefault();if(!e.repeat)navBack()}
  else if(k==='p'&&state==='PAUSED'&&!e.repeat)resume()
+});
+window.addEventListener('keyup',e=>{
+ // mac hides keyups while cmd is down
+ if(e.key==='Meta')heldDirs.length=0;else drop(e.key.toLowerCase())
 });
 // space already worked on keydown, don't click twice
 window.addEventListener('keyup',e=>{if(e.key===' '&&document.activeElement.tagName==='BUTTON')e.preventDefault()});
@@ -133,11 +148,12 @@ function padPoll(ms){
  let list=[];try{list=navigator.getGamepads?.()||[]}catch{}
  for(let i=0;i<Math.max(4,list.length);i++){
   const g=list[i],known=i in padHeld;
-  if(!g||!g.connected){if(known){delete padHeld[i];padGone()}continue}
+  if(!g||!g.connected){if(known){delete padHeld[i];for(const b in padSteer)drop(i+':'+b);padGone()}continue}
   let now=0;for(const b of padButtons)if(g.buttons[b]?.pressed)now|=1<<b;
   const hit=now&~(padHeld[i]||0);padHeld[i]=now;
   // first press only wakes the controller
   if(!known||padSync){if(!known)padFound();if(now)padWake();padRepeat=0;continue}
+  for(const b in padSteer)now>>b&1?hold(i+':'+b,padSteer[b]):drop(i+':'+b);
   if(hit){
    setMode('gamepad');padWake();padRepeat=0;
    for(const b of padButtons)if(hit>>b&1){
@@ -149,7 +165,7 @@ function padPoll(ms){
    else if(ms>=padNext){padNext=ms+120;padPress(padRepeat)}
   }
  }
- padSync=false
+ padSync=false;keepWish()
 }
 function padPress(b){
  const d=padSteer[b];
@@ -164,7 +180,7 @@ function padPress(b){
  else if(b===0)navPress();
  else if(b===1)navBack();
  else if(b===3){if(dialog.open&&$('.feat'))navBack();else if(state==='PAUSED'||state==='MENU'&&!dialog.open){features();fx('ui')}}
- else if(b===9&&state==='PAUSED')resume()
+ else if(b===9){if(state==='PAUSED')resume();else if(round?.shown&&!waiting())begin()}
 }
 let soundAsked=false;
 function padWake(){
@@ -178,5 +194,5 @@ function padGone(){
  pause();toast('CONTROLLER DISCONNECTED')
 }
 // no stuck buttons after alt-tab
-function letGo(){padSync=true;padRepeat=0;touch=null}
+function letGo(){padSync=true;padRepeat=0;heldDirs.length=0;touch=null}
 window.addEventListener('blur',letGo);window.addEventListener('focus',letGo);

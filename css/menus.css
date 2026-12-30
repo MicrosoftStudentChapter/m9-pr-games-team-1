@@ -39,7 +39,7 @@ dialog .ends .primary{margin:0 0 8px;font-size:19px}
 #initials .on button{color:var(--ice)}
 #toast{position:fixed;inset:auto;top:13svh;left:50%;transform:translateX(-50%);margin:0;padding:10px 18px;border:2px solid var(--ice);border-radius:4px;background:#141238f2;color:#fff;font-weight:bold;font-size:15px;letter-spacing:.06em;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .16s}
 #toast.on{opacity:1}
-#level,#ability{background:#0a0826c7;border-radius:4px;padding:7px 12px}
+#level,#ability{white-space:nowrap;background:#0a0826c7;border-radius:4px;padding:7px 12px}
 #shield{width:clamp(20px,3.6svh,34px);height:clamp(23px,4.2svh,40px);margin-left:8px;stroke-width:1.2;stroke:#9fe8ff;shape-rendering:crispEdges;visibility:hidden}
 #shield[data-is]:not([data-is=""]){visibility:visible}
 #shield .crack{display:none}
@@ -47,9 +47,20 @@ dialog .ends .primary{margin:0 0 8px;font-size:19px}
 #shield[data-is=used]{opacity:.45;stroke:#a7a3c4}#shield[data-is=used] .crack{display:block}
 @media(max-width:740px) and (orientation:portrait){
  .grid{grid-template-columns:repeat(3,1fr);gap:8px}.card{width:29vw;font-size:17px}.card canvas{width:25vw}.card small{padding:0 6px}
- .feat{grid-template-columns:1fr}
+ .feat{grid-template-columns:1fr}footer{font-size:13px}
  #toast{top:auto;bottom:21svh}
  dialog.wide{gap:8px}h3{margin:7px 0 3px}dialog .row{min-height:36px;margin-bottom:3px}
 }
-@media(max-height:520px){.more{margin-top:14px}main>.hint{bottom:4px;font-size:12px}#initials b{font-size:30px}#initials{padding:0 16px}dialog .row{min-height:34px}.ends{position:sticky;bottom:calc(-1*clamp(12px,3svh,28px));width:100%;background:#13103a}}
-@media(prefers-reduced-motion:reduce){section,dialog[open]{animation:none}}
+@media(max-height:520px){dialog.guide{width:min(700px,95vw);padding:12px 20px}.guide p{font-size:14px}.guide .hint{gap:4px 14px;font-size:14px}dialog.guide .primary{margin:4px 0 8px;font-size:18px}.more{margin-top:14px}main>.hint{bottom:4px;font-size:12px}#initials b{font-size:30px}#initials{padding:0 16px}dialog .row{min-height:34px}.ends{position:sticky;bottom:calc(-1*clamp(12px,3svh,28px));width:100%;background:#13103a}}
+.result p{margin:.6em 0}
+/* fades between pages */
+#cut,.ghost{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#cut{opacity:0}
+.ghost{display:flex;align-items:center;justify-content:center}.ghost section{animation:none}
+.result{animation-name:fade}
+.playing :is(#hud,footer,#map){animation:fade .25s ease-out}
+dialog{opacity:0;transition:opacity .14s,display .14s allow-discrete,overlay .14s allow-discrete}
+dialog[open]{opacity:1}dialog:not([open]){pointer-events:none}
+dialog::backdrop{background:#030214a8;opacity:0;transition:opacity .14s,display .14s allow-discrete,overlay .14s allow-discrete}
+dialog[open]::backdrop{opacity:1;animation:fade .2s}
+@media(prefers-reduced-motion:reduce){section,dialog[open],dialog[open]::backdrop,.playing :is(#hud,footer,#map){animation:none}dialog,dialog::backdrop,main:before,#toast,button{transition:none}}
