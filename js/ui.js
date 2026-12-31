@@ -35,13 +35,11 @@ function attract(){
  page('<canvas class="logo" aria-label="Pixel Panic" width="400" height="192"></canvas>'+(eventInfo.name?'<div class="event">'+esc(eventInfo.name)+'</div>':'')+'<h2>TOP FIVE</h2><ol class="board">'+(boardRows()||noScores)+'</ol>',false,'stall');
  logo($('.logo'))
 }
-// opened through admin.html on the stall laptop. the list itself is behind the PIN
-const adminPage=keeperPage&&location.hash==='#admin';
 function menu(){
  if(round)cut();
  if(state==='DEMO')stopDemo();
  clearVisitor();state='MENU';round=null;level=1;guest={};
- page('<canvas class="mascot" width="300" height="160"></canvas><canvas class="logo" aria-label="Pixel Panic" width="400" height="192"></canvas><div class="edition">&#9670; &nbsp;SPACE RUNNERS&nbsp; &#9670;</div><div class="tag">9 CRYSTALS. 60 SECONDS. ZERO MERCY.</div><div class="big">'+primary('PLAY','play')+'<button class="primary alt" data-do="info">INFO</button></div>'+featureRow(mazeChoice)+'<div class="more">'+link('Features','features')+link('Scores','best')+(adminPage?link('Download Excel','sheet'):'')+'</div>',false,'home');
+ page('<canvas class="mascot" width="300" height="160"></canvas><canvas class="logo" aria-label="Pixel Panic" width="400" height="192"></canvas><div class="edition">&#9670; &nbsp;SPACE RUNNERS&nbsp; &#9670;</div><div class="tag">9 CRYSTALS. 60 SECONDS. ZERO MERCY.</div><div class="big">'+primary('PLAY','play')+'<button class="primary alt" data-do="info">INFO</button></div>'+featureRow(mazeChoice)+'<div class="more">'+link('Features','features')+link('Scores','best')+link('Admin','admin')+'</div>',false,'home');
  logo($('.logo'));showFeatures()
 }
 function info(){
@@ -71,7 +69,7 @@ function again(){askVisitor(()=>{level=1;round=null;guest={};select()},begin)}
 function popup(title,content,kind=''){
  dialog.className=kind;dialog.innerHTML='<h2>'+title+'</h2>'+content;if(!dialog.open)dialog.showModal();navFocus();dialog.scrollTop=0
 }
-const rules='<p>Collect <strong>9 crystals</strong> in 60 seconds. One is out at a time, and each one thickens the fog.</p><p>The runner stops at walls, every corner needs a press. Three guardians hunt you. <strong>One shield</strong> per round lasts 10 seconds and blocks one hit.</p><p>Quick crystals and slipping right past a guardian raise your <strong>multiplier</strong> up to ×5.</p><p>Your astronaut: the <strong>cat</strong> is always fast, the <strong>dog</strong> can boost, the <strong>panda</strong> can phase past guardians.</p>';
+const rules='<p>Collect <strong>9 crystals</strong> in 60 seconds. One is out at a time, and each one thickens the fog.</p><p>The runner stops at walls, every corner needs a press. The guardians hunt you. <strong>One shield</strong> per round lasts 10 seconds and blocks one hit.</p><p>Quick crystals and slipping right past a guardian raise your <strong>multiplier</strong> up to ×5.</p><p>Your astronaut: the <strong>cat</strong> is always fast, the <strong>dog</strong> can boost, the <strong>panda</strong> can phase past guardians.</p>';
 function help(){popup('HOW TO PLAY',rules+hint('help')+primary('GOT IT','close'),'guide')}
 let before;
 function pause(){
@@ -115,18 +113,18 @@ function addScore(name,who){
   scores=scores.filter(s=>s!==mine.entry)
  }
  const entry={name,score:round.score};
- // so the organiser page can take this person off the board. never shown
+ // so the admin can take this person off the board. never shown
  if(who.phone)entry.phone=who.phone;
  mine={who,entry};
  scores.push(entry);scores.sort((a,b)=>b.score-a.score);scores.length=Math.min(5,scores.length);
  save('scores',scores);$('#record').textContent=pad(scores[0].score);return scores.indexOf(entry)+1
 }
-// the organiser page cleared something
-window.addEventListener('storage',e=>{
- if(e.key!==boardKey)return;
+// the admin cleared something, here or in another tab
+function boardChanged(){
  scores=read('scores',[]);$('#record').textContent=pad(scores[0]?.score||0);
  if(state==='DEMO'&&$('.board'))$('.board').innerHTML=boardRows()||noScores
-});
+}
+window.addEventListener('storage',e=>{if(e.key===boardKey)boardChanged()});
 function label(q,s){let el=$(q);if(el.textContent!==s)el.textContent=s}
 function hud(r){
  let lv=difficulty(r.time).level;
@@ -163,7 +161,7 @@ function extras(r){
  $('#beat').style.opacity=state!=='PLAYING'?0:calm.matches?(r.danger||0)*.6:Math.min(1,(r.beat||0)+(r.danger||0)*.3);
  document.body.classList.toggle('replay',inReplay())
 }
-const actions={sheet:()=>{location.href='organiser.html#download'},play:()=>askVisitor(select),info,menu,pick,begin,again,skies:skyPage,skyuse:useSky,skyback:()=>features(true),
+const actions={admin:()=>openAdmin(),play:()=>askVisitor(select),info,menu,pick,begin,again,skies:skyPage,skyuse:useSky,skyback:()=>features(true),
  // a second press lands on APPLY
  sky(_,b){markSky(b);if(!document.body.classList.contains('pointer'))dialog.querySelector('.primary').focus({preventScroll:true})},
  features:()=>features(),help,pause,resume,close:closeBox,sound:audioSettings,best:board,
@@ -195,7 +193,10 @@ screenEl.onpointermove=e=>{
 screenEl.onlostpointercapture=e=>{if(touch?.id===e.pointerId)touch=null};
 window.addEventListener('blur',pause);document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 matchMedia('(hover:none) and (pointer:coarse)').matches?setMode('touch',true):setMode('keyboard');
-adminPage?menu():attract();audioIcon();
+// links that end with #admin open the admin at once
+function adminLink(){if(location.hash==='#admin'&&!inPlay()){if(state!=='MENU')menu();openAdmin()}}
+window.addEventListener('hashchange',adminLink);
+attract();adminLink();audioIcon();
 // controller first, so a press counts in the same frame
 requestAnimationFrame(padPoll);requestAnimationFrame(frame);
 

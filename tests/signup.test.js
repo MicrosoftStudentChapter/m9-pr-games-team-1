@@ -166,7 +166,7 @@ test('the server refuses other websites, wrong tokens, wrong files and tricks',{
  assert.equal(await code('/stall/file?n=1',{method:'DELETE',headers:mine}),405);assert.equal(await code('/index.html',{method:'POST'}),405);
  assert.equal(fs.existsSync(s.file),false);assert.equal(await put({}),200);assert.equal(await put({}),409);assert.equal(await put({'X-Version':'0'.repeat(64)}),409);
  for(const p of ['/.git','/.git/config','/.gitignore','/js/../.gitignore','/../v3-signup/index.html','/%2e%2e/index.html','/js/%2e%2e/index.html','/..%2findex.html','/js//xlsx.js','/stall/server.pl','/STALL/server.pl','/tests/load.js','/package.json','/README.md','/js','/js/','/js/none.js',s.desktop+'/secret.html','/js/signup.js%00.png','/js\\signup.js','/start-stall.sh'])assert.equal(await code(p),404,p);
- for(const p of ['/','/index.html','/organiser.html','/js/signup.js?x=1','/vendor/three.min.js','/css/signup.css'])assert.equal(await code(p),200,p);
+ for(const p of ['/','/index.html','/admin.html','/js/signup.js?x=1','/vendor/three.min.js','/css/signup.css'])assert.equal(await code(p),200,p);
  const r=await ask('/',{headers:{Origin:'https://evil.example'}});assert.equal(r.headers['access-control-allow-origin'],undefined);assert.equal(r.headers['x-frame-options'],'DENY');
  // a second start finds the first one
  const more=spawnSync('sh',[path.join(root,'start-stall.sh'),'--no-open'],{env:{...process.env,STALL_DESKTOP:s.desktop,STALL_PORT:s.port},encoding:'utf8',timeout:10000});assert.match(more.stdout,/Already running/);assert.equal(more.status,0)

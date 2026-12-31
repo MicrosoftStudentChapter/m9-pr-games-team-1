@@ -175,6 +175,8 @@ const icons={
  meteor:['.ooooo.','occcdco','ocwcwco','ocwcwco','occccco','odccdco','.ooooo.'],
  bug:['oo...oo','.ococo.','occccco','owwcwwo','ocdcdco','occccco','o.o.o.o'],
  octo:['.ooooo.','occccco','ocwwwco','ocwkwco','occccco','ocococo','o.o.o.o'],
+ slime:['...o...','..oco..','.occco.','occccco','owkckwo','occccco','.ooooo.'],
+ ufo:['..ooo..','.odwdo.','.owkwo.','occccco','ocdcdco','.ooooo.','..o.o..'],
  gem:['...o...','..owo..','.owwco.','owwccco','owcccdo','.occdo.','..odo..','...o...'],
  gemBig:['....o....','...owo...','..owwco..','.owwccco.','owwccccco','owccccddo','.occccdo.','..occdo..','...odo...','....o....'],
  shield:['ooooooo','owwbbbo','owwbbbo','owbbbbo','.obbbo.','..obo..','...o...'],
@@ -200,7 +202,7 @@ function arrow(x,y,a,size,color,border){
   if(line)out[py*w+px]=fill?color:border
  }
 }
-const foeInks=['#ff8a3d','#5b8bff','#f06cff'],foeIcons=['meteor','bug','octo'],heroIcons={1:'cat',2:'dog',3:'panda'};
+const foeInks=['#ff8a3d','#5b8bff','#f06cff','#6bea62','#ffe14d'],foeIcons=['meteor','bug','octo','slime','ufo'],heroIcons={1:'cat',2:'dog',3:'panda'};
 const turnSteps=32; // the map turns in small steps, that flickers less than every angle
 function drawPixels(r,t){
  const {w,h,u,full,image,out,rim,inside,R}=pix,type=r.p.type,white=ink('#ffffff'),black=ink('#07060f'),red=ink('#ff2038');

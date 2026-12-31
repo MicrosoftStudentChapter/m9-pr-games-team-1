@@ -32,6 +32,7 @@ function anyPress(){
 let idleFrom=0;
 function idleCheck(){
  const idle=performance.now()-idleFrom;
+ if(adminOpen()){idleFrom=performance.now();return} // it locks itself
  if(visitorOpen()){if(idle>60000){closeVisitor();attract()}return}
  if(state==='DEMO'||state==='PAUSED'||inPlay()||round&&!round.shown)return;
  if(idle>30000)attract()
@@ -156,6 +157,7 @@ function navBack(){
 // the sign up page gets these keys, everything else is typed into its fields
 const formKeys={arrowright:0,arrowdown:1,arrowleft:2,arrowup:3,enter:'press',escape:'back'};
 window.addEventListener('keydown',e=>{
+ if(adminOpen()){if(e.key==='Escape')closeAdmin();return}
  idleFrom=performance.now();
  if(e.ctrlKey||e.metaKey||e.altKey||/^F\d+$/.test(e.key))return;
  const k=e.key.toLowerCase(),d=keys[k];
@@ -237,6 +239,7 @@ function padPoll(ms){
  padSync=false;keepWish();idleCheck()
 }
 function padPress(b,id){
+ if(adminOpen()){if(b===1)closeAdmin();return}
  const d=padSteer[b];
  if(visitorOpen()){const a=d??{0:'press',1:'back',9:'start'}[b];if(a!=null)visitorKey(a);return}
  if(inPlay()){

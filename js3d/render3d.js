@@ -34,9 +34,10 @@ const scenery=[];
 
 // Red light of the guardians. Every open tile stores how much light of guardian 1, 2 and 3
 // reaches it along the corridors (red, green, blue) and alpha marks open tiles.
-const spillData=new Uint8Array(W*H*4),spill=new THREE.DataTexture(spillData,W,H);
+// Guardians 4 and 5 are in a second maze below the first.
+const spillData=new Uint8Array(W*H*8),spill=new THREE.DataTexture(spillData,W,H*2);
 const shared={
- spill:{value:spill},foes:{value:[0,1,2].map(()=>new THREE.Vector3())},aura:{value:0},
+ spill:{value:spill},foes:{value:[0,1,2,3,4].map(()=>new THREE.Vector3())},aura:{value:0},
  clock:{value:0},high:{value:1},thick:{value:0},mist:{value:new THREE.Vector2(10,36)},focus:{value:new THREE.Vector2(12,8)},peek:{value:0}
 };
 const reachTiles=7.5,cost=new Float32Array(W*H),queue=new Int16Array(W*H*2);
@@ -48,7 +49,7 @@ function flood(e,channel){
   const n=queue[head++],c=cost[n]+1;
   if(c<reachTiles)for(const v of graph[n])if(v!=null&&c<cost[v]&&tail<queue.length){cost[v]=c;queue[tail++]=v}
  }
- for(const n of paths)if(cost[n]<reachTiles)spillData[n*4+channel]=255*Math.pow(1-cost[n]/reachTiles,1.15)
+ for(const n of paths)if(cost[n]<reachTiles)spillData[(channel<3?n:n+W*H)*4+channel%3]=255*Math.pow(1-cost[n]/reachTiles,1.15)
 }
 function castAura(r,t){
  const on=r&&setting('aura');shared.aura.value=on?1:0;
@@ -74,7 +75,7 @@ a=instanceMatrix*a;b=mat3(instanceMatrix)*b;
 vW=(modelMatrix*a).xyz;vN=normalize(mat3(modelMatrix)*b);vEmit=emit;}`;
 const pieceTop=`#include <common>
 varying vec3 vW,vN;varying float vEmit;
-uniform sampler2D spill;uniform vec3 foes[3];uniform float aura,clock,high,thick;uniform vec2 mist,focus;uniform float peek;`;
+uniform sampler2D spill;uniform vec3 foes[5];uniform float aura,clock,high,thick;uniform vec2 mist,focus;uniform float peek;`;
 // walls between the camera and the runner dissolve, so the runner is never hidden
 const pieceCut=`
 #if defined(TILE)||defined(CUT)
@@ -85,7 +86,7 @@ float hole=smoothstep(1.,.7,a*a/.23+b*b/.6)*smoothstep(len-.1,len-.45,along)*pee
 if(hole>fract(dot(floor(gl_FragCoord.xy/2.),vec2(.754877,.569840))))discard;}
 #endif`;
 const pieceLight=`
-float open=1.;vec3 reach=vec3(0.);
+float open=1.;vec3 reach=vec3(0.);vec2 more=vec2(0.);
 #ifdef TILE
 vec2 q=vW.xz+vN.xz*.5;
 #else
@@ -95,12 +96,12 @@ vec2 q=vW.xz;
 for(int i=0;i<4;i++){
  vec2 o=vec2(float(i&1),float(i>>1)),k=mix(1.-f,f,o);ivec2 c=ivec2(b+o);
  if(c.x<0||c.y<0||c.x>${W-1}||c.y>${H-1})continue;
- vec4 s=texelFetch(spill,c,0);float g=k.x*k.y*s.a;reach+=s.rgb*g;sum+=g;
+ vec4 s=texelFetch(spill,c,0);float g=k.x*k.y*s.a;reach+=s.rgb*g;more+=texelFetch(spill,c+ivec2(0,${H}),0).rg*g;sum+=g;
 }
-reach/=max(sum,.001);open=sum;}
+reach/=max(sum,.001);more/=max(sum,.001);open=sum;}
 float heat=0.,core=0.;
-if(aura>0.)for(int i=0;i<3;i++){
- float r=i==0?reach.x:i==1?reach.y:reach.z;if(r<.004)continue;
+if(aura>0.)for(int i=0;i<5;i++){
+ float r=i==0?reach.x:i==1?reach.y:i==2?reach.z:i==3?more.x:more.y;if(r<.004)continue;
  vec3 l=vec3(foes[i].x,.6,foes[i].z)-vW;float d=length(l.xz),side=.3+.9*max(dot(vN,normalize(l)),0.);
  float pool=1.7*exp(-d*d*1.5),wide=1.15*exp(-d*.24);
 #ifdef TILE
@@ -352,9 +353,9 @@ function runner(type){
  glass.scale.set(.68,.64,.64);glass.position.y=.81;
  return {g,body,tail,legs,arms,material,glass}
 }
-// guardians: 4 meteor, 5 bug, 6 octo
+// guardians: 4 meteor, 5 bug, 6 octo, 7 slime, 8 saucer
 function guardian(i){
- const g=new THREE.Group(),body=new THREE.Group(),color=['#ff8a3d','#5b7bff','#e45cf0'][i],u=.078,parts=[];g.add(body);
+ const g=new THREE.Group(),body=new THREE.Group(),color=['#ff8a3d','#5b7bff','#e45cf0','#6bea62','#ffe14d'][i],u=.078,parts=[];g.add(body);
  const box=(w,h,d,x,y,z,c,s=.35,rx=0,ry=0,rz=0)=>parts.push([geo,w,h,d,x,y,z,c,s,rx,ry,rz]);
  const grow=(cells,y,z=0)=>parts.push([voxels(cells,u),1,1,1,0,y,z,null]);
  if(i===0){
@@ -373,6 +374,17 @@ function guardian(i){
    box(.05,.12,.05,s*.07,.27,.46,'#cfe0ff',.6);
    for(const z of [-.24,0,.22])box(.08,.34,.08,s*.4,.18,z,'#7a46d8',.4,0,0,s*.45)
   }
+ }else if(i===3){
+  grow(blob(4.8,3.7,4.6,(x,y,z)=>[y>1?'#a4ff86':(x*5+y*3+z*7+99)%4?'#3fc45a':'#2c9a4b',.42]),.44);
+  for(const s of [-1,1]){box(.13,.17,.05,s*.14,.52,.37,'#ffffff',1);box(.06,.09,.05,s*.13,.5,.395,'#0c2414',0);box(.13,.1,.13,s*.33,.1,.16,'#2c9a4b',.4)}
+  box(.26,.07,.05,0,.34,.385,'#0c2414',0);box(.05,.05,.05,-.07,.355,.4,'#ffffff',1);box(.05,.05,.05,.07,.355,.4,'#ffffff',1);
+  box(.04,.2,.04,0,.83,0,'#3fc45a',.4);box(.1,.1,.1,0,.96,0,'#d8ff5a',1.8)
+ }else if(i===4){
+  grow(blob(3,3.2,3,(x,y,z)=>[y>1?'#d9f7ff':'#86cfe8',.6]),.66);
+  grow(blob(5.8,1.2,5.8,(x,y,z)=>[y>0?'#ffd23f':y<0?'#8a5a14':'#d99a22',.4]),.5);
+  for(let k=0;k<8;k++){const a=k*Math.PI/4+.39;box(.08,.06,.08,Math.cos(a)*.47,.5,Math.sin(a)*.47,k%2?'#ff5a4d':'#ffffff',1.8)}
+  for(const s of [-1,1])box(.08,.12,.05,s*.1,.74,.27,'#1a1030',0);
+  box(.2,.16,.2,0,.3,0,'#8a5a14',.3);box(.12,.08,.12,0,.2,0,'#8ff4ff',2)
  }else{
   grow(blob(4.4,4.4,4.2,(x,y,z)=>y>1?['#3b3fb8',.5]:[(x+z+8)%4?'#d955e6':'#b93fd0',.42]),.62);
   box(.34,.34,.05,0,.6,.35,'#ffffff',.8);box(.15,.22,.05,.02,.59,.385,'#140a30',0);box(.06,.06,.02,.05,.66,.415,'#ffffff',1.6);
@@ -454,7 +466,7 @@ function drawShield(r,t,dt){
 }
 
 const actors=new THREE.Group();scene.add(actors);
-const heroModels={},foes=[0,1,2].map(i=>{const f=guardian(i);actors.add(f.g);return f});
+const heroModels={},foes=[0,1,2,3,4].map(i=>{const f=guardian(i);actors.add(f.g);return f});
 let hero,shown;
 // build all runners at the start, so no round begins with a hiccup
 for(const k of roster){const m=heroModels[k]={gait:0,step:0,spin:0,lean:0,bump:0,...(typeof heroModel==='function'?heroModel(k):runner(k))};m.g.visible=false;actors.add(m.g)}
@@ -463,11 +475,12 @@ function newActors(r){
  for(const k in heroModels)heroModels[k].g.visible=false;
  hero=heroModels[r.p.type];hero.g.visible=true;
  hero.g.rotation.y=face(r.p.d);hero.spin=hero.gait=hero.lean=hero.bump=0;held=false;wardBreak=wardFade=gone=0;nearSeen=r.nearAt;filmOff();for(const q of dashes)q.life=0;
+ foes.forEach((f,i)=>{f.g.visible=i<r.foes.length});
  r.foes.forEach((e,i)=>{const f=foes[i];f.g.position.set(e.x,0,e.y);f.body.rotation.y=face(e.d);f.spin=0});
  for(const q of puffs)q.life=0
 }
 // blob shadows
-const shade=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({map:softDot,color:'#000000',transparent:true,opacity:.75,depthWrite:false,fog:false}),4);
+const shade=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({map:softDot,color:'#000000',transparent:true,opacity:.75,depthWrite:false,fog:false}),6);
 shade.frustumCulled=false;shade.renderOrder=-1;scene.add(shade);
 // sparks and shards
 function swarm(geometry,count){
@@ -621,6 +634,10 @@ function drawRound(r,t,dt){
    b.position.y=.04+Math.abs(Math.sin(t*4))*.07;b.rotation.x=.1+Math.sin(t*8)*.05;b.rotation.z=lean+Math.sin(t*4)*.13
   }else if(i===1){ // bug: low and twitchy
    b.position.y=.03+Math.abs(Math.sin(t*15))*.035;b.rotation.x=.08;b.rotation.z=lean+Math.sin(t*15)*.05;b.position.x=Math.sin(t*7.5)*.03
+  }else if(i===3){ // slime: hops and squashes
+   const j=Math.abs(Math.sin(t*6));b.position.y=j*.13;b.scale.set(1.1-j*.14,.86+j*.2,1.1-j*.14);b.rotation.x=.08;b.rotation.z=lean
+  }else if(i===4){ // saucer: hovers and wobbles
+   b.position.y=.12+Math.sin(t*3)*.05;b.rotation.x=.12+Math.sin(t*4.1)*.08;b.rotation.z=lean*1.6+Math.cos(t*4.1)*.08
   }else{ // octo: floats and pulses like a jellyfish
    const j=Math.sin(t*5);b.position.y=.12+j*.08;b.scale.set(1-j*.06,1+j*.09,1-j*.06);b.rotation.x=.12;b.rotation.z=lean
   }

@@ -6,13 +6,13 @@ const STEP=1/90,LAG=.2,SLIP=.38; // seconds behind, slips per second
 const RADAR=5.5;
 function game(tag,settings={}){
  const {run,reseed}=load({tag});
- if(!tag)for(const [k,v] of Object.entries(settings))run(`settings.${k}='${v}'`);
+ if(!tag)for(const [k,v] of Object.entries(settings))run(`settings.${k}=${JSON.stringify(v)}`);
  const g=run('({tick,dirs,graph,field,distance,heroes,difficulty,activate,steer,begin(t,n,day){level=n;round=fresh(t,day);state="READY_COUNTDOWN";return round},get state(){return state}})');
  g.reseed=reseed;g.old=!!tag;return g
 }
 function play(g,type,level,seed,{slip=SLIP,lag=LAG,watch}={}){
  g.reseed(seed);const chance=random(seed^0x5bd1e995),r=g.begin(type,level,new Date(2027,0,1+seed)),seen=[];
- let wait=0,blind=0,guess=[1,1,1],regard=0;
+ let wait=0,blind=0,guess=[1,1,1,1,1],regard=0;
  while(true){
   const state=g.state;
   if(state==='WON'||state==='LOST')return {win:state==='WON',taken:r.taken,time:r.time,caught:state==='LOST'&&r.time<60};

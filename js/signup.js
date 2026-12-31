@@ -101,7 +101,7 @@ const waitReasons={server:'The local server does not answer. Start it again with
 function keeperSign(){
  const sign=document.querySelector('#savestate');if(!sign)return;
  let n=0;try{n=readQueue().length}catch{}
- sign.hidden=!keeper.wait||!n;sign.textContent=n+' waiting for the Excel file. See the organiser page.'
+ sign.hidden=!keeper.wait||!n;sign.textContent=n+' waiting for the Excel file. See ADMIN.'
 }
 async function keeperTick(){
  // never work on the file in the middle of a round
@@ -113,7 +113,7 @@ async function keeperTick(){
  setTimeout(keeperTick,5000)
 }
 if(keeperPage)keeperTick();
-// somebody was deleted on the organiser page while they play: do not write them again
+// somebody was deleted in the admin of another tab while they play: do not write them again
 window.addEventListener('storage',e=>{if(e.key===forgetKey&&visitor&&(e.newValue==='all'||e.newValue===visitor.phone))clearVisitor()});
 
 function saveVisitor(name,phone){

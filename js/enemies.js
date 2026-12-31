@@ -10,14 +10,17 @@ function modeAt(t,n){
  const phase=Math.floor(t/phaseLength(n));
  return phase<3&&t-phase*phaseLength(n)<[4.5,3.5,2.5][phase]-levelSteps(n)*.15?'scatter':'chase'
 }
-// one corner each: chaser, ambusher, flanker
-const corners={4:id(23,1),5:id(1,1),6:id(23,15)};
-function spawn(start){
+// one corner each: chaser, ambusher, flanker, crystal guard. the prowler stays in the middle
+const corners={4:id(23,1),5:id(1,1),6:id(23,15),7:id(1,15)};
+const homeOf=type=>corners[type]??nearestPath(12,8);
+// the runner of the demo looks better with three at most
+const guardCount=()=>Math.max(2,Math.min(state==='DEMO'?3:5,Math.round(setting('guards'))||4));
+function spawn(start,count=guardCount()){
  const distances=field(start),far=[...paths].filter(n=>distances[n]>=13);
  const foes=[];
- for(let i=0;i<3;i++){
+ for(let i=0;i<count;i++){
   // nearer to its own corner than to the runner, so the first scatter leads away
-  const home=field(corners[i+4]),calm=far.filter(n=>home[n]<distances[n]-6),pool=calm.length>8?calm:far;
+  const home=field(homeOf(i+4)),calm=far.filter(n=>home[n]<distances[n]-6),pool=calm.length>8?calm:far;
   const spaced=pool.filter(n=>foes.every(e=>distance(e,actor(n,0))>5));
   const n=sample(spaced.length?spaced:pool.filter(n=>!foes.some(e=>e.n===n)));
   foes.push({...actor(n,i+4),mode:'scatter',chase:false,plan:null,flip:false})
@@ -49,13 +52,17 @@ function nearestPath(x,y){
 }
 function targetOf(e,r){
  const p=r.p;
- if(e.mode==='scatter')return corners[e.type];
+ if(e.mode==='scatter')return homeOf(e.type);
  if(e.type===5&&distance(e,p)>2)return ahead(p,4);
  if(e.type===6&&distance(e,p)>2){
   // other side of the runner from the chaser
   const chaser=r.foes.find(f=>f.type===4)||e,[x,y]=point(ahead(p,2));
   return nearestPath(2*x-chaser.x,2*y-chaser.y)
  }
+ // stands guard at the crystal until the runner comes near
+ if(e.type===7&&distance(e,p)>5&&r.gems.size)return [...r.gems][0];
+ // comes close, then loses its nerve. not in panic mode
+ if(e.type===8&&distance(e,p)<4&&difficulty(r.time,r.level).level<3)return homeOf(8);
  return p.next??p.n
 }
 // Way out of tile n when arriving with heading d. Never back the way it came.
@@ -79,7 +86,7 @@ function advanceEnemy(e,r,dt){
  if(e.mode!==mode){e.mode=mode;e.chase=mode==='chase';e.flip=e.moving}
  // drop back when running on top of another one
  const close=r.foes.some(f=>f.type<e.type&&f.d===e.d&&distance(e,f)<1.5);
- travel(e,dt*difficulty(r.time,r.level).speed*[1,.96,.93][e.type-4]*(close?.75:1),a=>{
+ travel(e,dt*difficulty(r.time,r.level).speed*[1,.96,.93,.86,.88][e.type-4]*(close?.75:1),a=>{
   let d=a.plan;
   // turn back only when the mode changed
   if(a.flip){a.flip=false;d=(a.d+2)%4}

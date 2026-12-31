@@ -3,7 +3,7 @@ const onOff=[[true,'ON'],[false,'OFF']];
 const mapStyles=[['radar','RADAR'],['full','FULL'],['off','OFF']];
 const featureGroups={
  Map:[['map','Style',mapStyles],['mapEnemies','Show enemies'],['mapCrystals','Show crystals'],['mapRotate','Rotate with runner'],['mapLook','Map look',[['pixel','PIXEL'],['smooth','SMOOTH']]]],
- Game:[['motion','Movement',[['first','FIRST'],['second','VERSION 2']]],['vibration','Vibration']],
+ Game:[['guards','Guardians',[2,3,4,5].map(n=>[n,String(n)])],['motion','Movement',[['first','FIRST'],['second','VERSION 2']]],['vibration','Vibration']],
  Display:[['fov','Field of view',[['normal','NORMAL'],['wide','WIDE'],['ultra','ULTRA']]],['quality','Graphics',[['high','HIGH'],['low','LOW']]]],
  World:[['aura','Red guardian light'],['fog','Crystal fog'],['astronauts','Astronauts'],['shake','Camera shake']],
  Sound:[['music','Music'],['sfx','Sound effects']]
@@ -18,6 +18,7 @@ function setFeature(k,v){
  else if(k==='sfx'){sfx=v;save(k,v);audioIcon()}
  else setSetting(k,v);
  if(k==='vibration'&&v)buzz('test');
+ if(k==='guards'&&round&&state!=='DEMO')toast(v+' GUARDIANS FROM THE NEXT ROUND');
  showFeatures()
 }
 function changeFeature(k,step){

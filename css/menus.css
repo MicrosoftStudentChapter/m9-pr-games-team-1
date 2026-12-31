@@ -48,7 +48,7 @@ dialog .ends .primary{margin:0 0 8px;font-size:19px}
  .grid{grid-template-columns:repeat(3,1fr);gap:8px}.card{width:29vw;font-size:17px}.card canvas{width:25vw}.card small{padding:0 6px}
  .feat{columns:1}footer{font-size:13px}
  #toast{top:auto;bottom:21svh}
- dialog.wide{gap:8px}h3{margin:4px 0 1px}dialog .row{min-height:29px;margin-bottom:3px;padding-block:1px}dialog.wide{padding-block:10px}dialog .opts i{padding:5px 8px}.skybox{padding:3px}.skybox .shot{width:58px}
+ dialog.wide{gap:8px}h3{margin:4px 0 1px}dialog .row{min-height:27px;margin-bottom:2px;padding-block:0}dialog.wide{padding-block:10px}dialog .opts i{padding:5px 8px}.skybox{padding:3px}.skybox .shot{width:58px}
 }
 @media(max-height:520px){dialog.guide{width:min(780px,96vw);padding:8px 18px;gap:3px}.guide h2{margin:0}.guide p{font-size:13px;line-height:1.3}.guide .hint{gap:2px 14px;font-size:13px}dialog.guide .primary{margin:3px 0 7px;font-size:16px}.more{margin-top:14px}main>.hint{bottom:4px;font-size:12px}}
 .result p{margin:.6em 0}

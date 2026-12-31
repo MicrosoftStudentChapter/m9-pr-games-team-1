@@ -18,13 +18,17 @@ test('the maze is always one connected piece with no dead ends',()=>{
   for(const n in graph)assert.ok(graph[n].filter(v=>v!=null).length>=2)
  }
 });
-test('guardians start far from the runner and from each other',()=>{
- const {run}=load();
+test('2 to 5 guardians start far from the runner and from each other',()=>{
+ const {run}=load();assert.equal(run('fresh(1).foes.length'),4);
  for(let i=0;i<200;i++){
+  const n=2+i%4;run('settings.guards='+n);
   const r=run('fresh(1)'),far=run('field')(r.p.n);
-  assert.equal(r.foes.length,3);assert.equal(new Set(r.foes.map(e=>e.n)).size,3);
+  assert.equal(r.foes.length,n);assert.equal(new Set(r.foes.map(e=>e.n)).size,n);
   for(const e of r.foes)assert.ok(far[e.n]>=13)
  }
+});
+test('a wrong number of guardians in the browser storage does no harm',()=>{
+ const {run}=load();for(const [v,n] of [['99',5],['0',4],['"x"',4],['null',4],['1',2]]){run('settings.guards='+v);assert.equal(run('fresh(1).foes.length'),n,v)}
 });
 test('crystals land away from the runner, the guardians, the shield and earlier crystals',()=>{
  const {run}=load(),distance=run('distance'),actor=run('actor');
@@ -396,7 +400,7 @@ test('a long stutter does not play on unseen',()=>{
 });
 // Full guardian rules with a runner that turns at random and cannot be caught.
 function hunt(seed,level,each){
- const {run}=load({seed});run(`level=${level};round=fresh(1);state='PLAYING';collision=()=>{};takeShield=()=>{};collect=()=>{}`);
+ const {run}=load({seed});run(`settings.guards=5;level=${level};round=fresh(1);state='PLAYING';collision=()=>{};takeShield=()=>{};collect=()=>{}`);
  const r=run('round'),tick=run('tick');let k=seed;
  while(run('state')==='PLAYING'){
   k=(k*1103515245+12345)%2147483648;if(k%1000<25)run('steer')(r.p,(k>>12)%4);
@@ -413,7 +417,7 @@ test('scatter and chase take turns, panic mode only chases',()=>{
 });
 test('guardians turn back only when the mode changes, move smoothly and stay on the paths',()=>{
  for(let seed=1;seed<=10;seed++){
-  const left=[0,0,0],flips=[0,0,0];let mode='scatter';
+  const left=[0,0,0,0,0],flips=[0,0,0,0,0];let mode='scatter';
   hunt(seed,seed%8+1,(r,was,run)=>{
    if(r.foes[0].mode!==mode){mode=r.foes[0].mode;left.fill(1)}
    r.foes.forEach((e,i)=>{
@@ -424,7 +428,7 @@ test('guardians turn back only when the mode changes, move smoothly and stay on 
     assert.ok(run('paths').has(run('id')(Math.round(e.x),Math.round(e.y))))
    })
   });
-  assert.deepEqual(flips,[5,5,5])
+  assert.deepEqual(flips,[5,5,5,5,5])
  }
 });
 test('guardians know their way one tile ahead',()=>{
@@ -433,7 +437,7 @@ test('guardians know their way one tile ahead',()=>{
 test('guardians do not run stacked for long',()=>{
  for(let seed=1;seed<=20;seed++){
   const time={};let most=0;
-  hunt(seed,1,r=>{for(const [a,b] of [[0,1],[0,2],[1,2]]){
+  hunt(seed,1,r=>{for(const [a,b] of [[0,1],[0,2],[0,3],[0,4],[1,2],[1,3],[1,4],[2,3],[2,4],[3,4]]){
    const k=a+''+b,near=Math.hypot(r.foes[a].x-r.foes[b].x,r.foes[a].y-r.foes[b].y)<.7;
    time[k]=near?(time[k]||0)+STEP:0;most=Math.max(most,time[k])
   }});
@@ -448,8 +452,17 @@ test('three characters: chaser, ambusher and flanker aim at different tiles',()=
  const mid=run('point')(run('ahead')(p,2)),[x,y]=run('point')(target(c,r));
  assert.ok(x>=mid[0]&&y>=mid[1],'flanker takes the side away from the chaser');
  for(const e of r.foes)e.mode='scatter';
- assert.equal(new Set(r.foes.map(e=>target(e,r))).size,3);
+ assert.equal(new Set(r.foes.map(e=>target(e,r))).size,r.foes.length);
  for(const e of r.foes)assert.ok(run('paths').has(target(e,r)))
+});
+test('the fourth guards the crystal, the fifth backs off when it is close, except in panic mode',()=>{
+ const {run,r}=playing(1),target=run('targetOf'),p=r.p,at=p.next??p.n;
+ const gem=[...run('paths')].find(n=>n!==at);r.gems.clear();r.gems.add(gem);
+ const e=(type,far)=>({type,mode:'chase',x:p.x+far,y:p.y});
+ assert.equal(target(e(7,8),r),gem);assert.equal(target(e(7,3),r),at);r.gems.clear();assert.equal(target(e(7,8),r),at);
+ r.time=5;assert.equal(target(e(8,8),r),at);assert.equal(target(e(8,3),r),run('homeOf(8)'));
+ r.time=59;assert.equal(target(e(8,3),r),at);
+ for(let i=0;i<50;i++){run('carve()');for(let t=4;t<9;t++)assert.ok(run('paths').has(run('homeOf('+t+')')))}
 });
 test('a runner who waits is safe for the first moments',()=>{
  for(let seed=1;seed<=100;seed++){const {run}=load({seed});run(`level=8;round=fresh(1);state='PLAYING'`);ticks(run,2.2);assert.equal(run('state'),'PLAYING')}
@@ -492,7 +505,7 @@ test('a catch is replayed for two seconds before the results, other endings are 
  const {run,r}=playing();ticks(run,4);assert.equal(r.trail.length,76);
  touch(r);ticks(run,STEP);assert.equal(run('state'),'LOST');assert.equal(r.caught,true);
  const t=r.trail.map(s=>s.t);assert.ok(t.every((v,i)=>!i||v>t[i-1]));assert.equal(t.at(-1),r.time);assert.ok(t.at(-1)-t[0]>2.4&&t.at(-1)-t[0]<2.7);
- const end=r.trail.at(-1);assert.deepEqual([end.p.x,end.p.y,end.p.d],[r.p.x,r.p.y,r.p.d]);assert.equal(end.foes.length,3);assert.equal(end.foes[0].x,r.foes[0].x);
+ const end=r.trail.at(-1);assert.deepEqual([end.p.x,end.p.y,end.p.d],[r.p.x,r.p.y,r.p.d]);assert.equal(end.foes.length,r.foes.length);assert.equal(end.foes[0].x,r.foes[0].x);
  assert.equal(new Set(r.trail).size,76);
  ticks(run,.3);assert.equal(r.replay,null);ticks(run,.2);let was=r.replay;assert.ok(was>=0&&was<.2);
  ticks(run,1);assert.ok(Math.abs(r.replay-was-1)<.02);assert.equal(run('calls').length,0);assert.equal(run('state'),'LOST');

@@ -49,7 +49,7 @@ open(my $rnd, '<:raw', '/dev/urandom') or die "no random numbers: $!"; read($rnd
 my $token = unpack('H*', $raw);
 my $origin = "http://127.0.0.1:$port";
 $| = 1;
-print "\nSpace Runners is running: $origin/\nVisitor list page:        $origin/organiser.html\nExcel file:               $desktop/Space Runners visitors.xlsx\n";
+print "\nSpace Runners is running: $origin/\nAdmin (visitor list):     $origin/#admin\nExcel file:               $desktop/Space Runners visitors.xlsx\n";
 print "NOTE: this Desktop is copied to a cloud, so the list is not only on this laptop.\n" if $cloud;
 print "\nKeep this window open. Close it to stop the game.\n";
 browse("$origin/");

@@ -7,6 +7,7 @@ const settingDefaults={
  mapLook:'pixel',    // 'pixel' (square pixels) or 'smooth'
  motion:'first',     // 'first' (version 1 movement and camera) or 'second' (version 2)
  maze:'daily',       // 'daily' (same maze all day) or 'random'
+ guards:4,           // how many guardians, 2 to 5. counts from the next round
  vibration:true,     // controller vibration
  aura:true,          // red light around guardians
  fog:true,           // fog thickens with every crystal

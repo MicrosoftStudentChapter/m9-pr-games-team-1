@@ -148,7 +148,7 @@ function Invoke-Request($client) {
 
 Write-Host ''
 Write-Host "Space Runners is running: $origin/"
-Write-Host "Visitor list page:        $origin/organiser.html"
+Write-Host "Admin (visitor list):     $origin/#admin"
 Write-Host "Excel file:               $(Join-Path $desktop 'Space Runners visitors.xlsx')"
 if ($cloud) { Write-Host 'NOTE: this Desktop is copied to a cloud, so the list is not only on this laptop.' }
 Write-Host ''
