@@ -148,7 +148,7 @@ function navPress(){
 }
 function navBack(){
  if(waiting())return;
- if(dialog.open){if(dialog.querySelector('[data-do=resume]'))resume();else if(dialog.querySelector('.skies'))features(true);else closeBox()}
+ if(dialog.open){if(dialog.querySelector('[data-do=resume]'))resume();else if(dialog.querySelector('.skies'))features(true);else if(dialog.querySelector('.decor'))features('decor');else closeBox()}
  else if(['CHARACTER_SELECTION','INFO'].includes(state)||round?.shown)menu();
  else return;
  fx('ui')

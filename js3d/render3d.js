@@ -317,6 +317,7 @@ function buildMaze(){
   })
  }
  for(const m of [floorMesh,wallMesh,capMesh,trimMesh])m.instanceMatrix.needsUpdate=true;
+ if(typeof decorate==='function')decorate();
  spill.needsUpdate=true
 }
 // launch pads: gold = start, teal = crystals

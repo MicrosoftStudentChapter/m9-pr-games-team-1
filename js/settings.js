@@ -13,6 +13,9 @@ const settingDefaults={
  fog:true,           // fog thickens with every crystal
  shake:true,         // camera shake
  astronauts:true,    // astronauts drifting around the station
+ decor:true,         // design elements on the map, see js3d/decor.js
+ decorStyle:'auto',  // 'auto' (follows the runner), 'classic', 'cyber', 'glitch' or 'shadow'
+ decorGates:true,decorPillars:true,decorRocks:true,decorLanterns:true,decorBanners:true,decorCrystals:true,decorPlants:true,decorDepth:true,decorEffects:true,
  quality:'high',     // 'high' or 'low'
  sky:'saturn',       // background, see skies in js3d/world.js
  fov:'wide'          // 'normal', 'wide' or 'ultra'

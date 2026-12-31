@@ -6,7 +6,7 @@ dialog .second{width:min(260px,100%);font-size:16px}
 /* focus ring for keys and controller */
 button:focus-visible{outline:none}
 body:not(.pointer) :is(button,[role=group]):focus{outline:3px solid #fff;outline-offset:4px;box-shadow:0 0 0 4px #070a24,0 0 26px 6px var(--ice)}
-body:not(.pointer) :is(.row,.skybox):focus{outline-offset:-2px;background:#3a2f86;box-shadow:none}
+body:not(.pointer) :is(.row,.skybox,.drop,.pick):focus{outline-offset:-2px;background:#3a2f86;box-shadow:none}
 body:not(.pointer) .link:focus{outline-offset:0}
 button:disabled{cursor:default;pointer-events:none}
 kbd{display:inline-block;font:bold .92em Consolas,'Courier New',monospace;color:#f4f0ff;background:#2a2360;border:1px solid #8f7bd8;border-bottom-width:3px;border-radius:4px;padding:.1em .5em;margin:0 .15em;white-space:nowrap}
@@ -76,7 +76,7 @@ body:not(.pointer) .sky:focus{outline-offset:0;box-shadow:none}
 @media(max-height:520px) and (min-width:700px){
  dialog.wide{width:97vw;padding:8px 14px;gap:3px}dialog.wide h2{font-size:17px;margin:0}
  .feat{columns:3;column-gap:14px}h3{margin:3px 0 2px;font-size:12px}
- dialog .row{min-height:29px;margin-bottom:3px;padding:2px 3px 2px 8px;font-size:13px}dialog .opts i{font-size:10px;padding:5px 5px}
+ dialog .row{min-height:26px;margin-bottom:2px;padding:1px 3px 1px 8px;font-size:13px}dialog .opts i{font-size:10px;padding:4px 5px}
  dialog .skybox{padding:2px;font-size:12px}.skybox .shot{width:62px}
  dialog .ends .primary{font-size:15px;margin:2px 0 6px}.ends{margin:0}
  .skies{grid-template-columns:repeat(5,1fr);max-height:calc(97svh - 118px)}
@@ -153,3 +153,12 @@ dialog::backdrop{background:#030214a8;opacity:0;transition:opacity .14s,display 
 dialog[open]::backdrop{opacity:1;animation:fade .2s}
 @media(prefers-reduced-motion:reduce){section,dialog[open],dialog[open]::backdrop,.playing :is(#hud,footer,#map),#guard.low,main>.hint.for-stall{animation:none}dialog,dialog::backdrop,main:before,#toast,button{transition:none}}
 @media(max-width:500px){dialog.guide{gap:6px;padding-top:10px;padding-bottom:10px}.guide .hint.for-help{gap:4px 12px;font-size:14px}.guide p{font-size:14px;margin:4px 0}}
+/* design elements page */
+dialog.decors{width:min(560px,94vw)}.decor{width:100%;text-align:left}
+.jump b{color:var(--ice);font:bold 14px Consolas,'Courier New',monospace}.jump .opts{padding-right:6px}
+.drop,.pick{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:40px;margin:0 0 4px;padding:5px 12px;font:15px Arial,sans-serif;letter-spacing:0;text-transform:none;text-align:left;background:#211c56;border-radius:4px}
+.drop{border:2px solid #6c5bb0}.drop b{color:var(--ice);font:bold 14px Consolas,'Courier New',monospace}.drop i{display:inline-block;font-style:normal;font-size:11px;margin-left:6px}.drop[aria-expanded=true] i{transform:rotate(180deg)}.drop.dim{opacity:.5}
+.droplist{margin:0 0 8px 14px;padding-left:10px;border-left:3px solid #6c5bb0}
+.pick{min-height:34px;font-size:14px}.pick.on{color:#0a0820;background:var(--ice);font-weight:bold}
+:is(.drop,.pick):hover{transform:none}.drop:hover,.pick:not(.on):hover{color:inherit;background:#2c2570}
+@media(max-height:520px){.drop,.pick{min-height:28px;font-size:13px;margin-bottom:3px;padding-block:2px}dialog.decors{width:min(640px,96vw)}}

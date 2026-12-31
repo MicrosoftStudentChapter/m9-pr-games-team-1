@@ -161,7 +161,7 @@ function extras(r){
  $('#beat').style.opacity=state!=='PLAYING'?0:calm.matches?(r.danger||0)*.6:Math.min(1,(r.beat||0)+(r.danger||0)*.3);
  document.body.classList.toggle('replay',inReplay())
 }
-const actions={admin:()=>openAdmin(),play:()=>askVisitor(select),info,menu,pick,begin,again,skies:skyPage,skyuse:useSky,skyback:()=>features(true),
+const actions={admin:()=>openAdmin(),play:()=>askVisitor(select),info,menu,pick,begin,again,skies:skyPage,skyuse:useSky,skyback:()=>features(true),decors:decorPage,decorback:()=>features('decor'),drop:(_,b)=>openDrop(b),style:(_,b)=>useStyle(b.dataset.v),
  // a second press lands on APPLY
  sky(_,b){markSky(b);if(!document.body.classList.contains('pointer'))dialog.querySelector('.primary').focus({preventScroll:true})},
  features:()=>features(),help,pause,resume,close:closeBox,sound:audioSettings,best:board,
