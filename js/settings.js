@@ -12,7 +12,8 @@ const settingDefaults={
  twins:true,         // bigger maps: the same crystal in two places in the first rounds
  laterFog:true,      // bigger maps: thicker fog once there is only one crystal
  difficulty:'normal',// 'easy', 'normal', 'hard' or 'insane', see difficulties in js/enemies.js. counts from the next round
- guards:4,           // how many guardians, 2 to 5. counts from the next round
+ guards:'auto',      // how many guardians: 'auto' (from map size and difficulty, see guardTable in js/enemies.js) or 2 to 10. counts from the next round
+ guardMix:true,      // a new random mix of the 20 guardians every try, off = always the first ones
  vibration:true,     // controller vibration
  aura:true,          // red light around guardians
  fog:true,           // fog thickens with every crystal
@@ -51,6 +52,8 @@ const settings={...settingDefaults,...read('settings',{})};
 if(!('vibe' in read('settings',{}))){settings.sky=settings.arena='auto'}
 // version 7 starts with a new map for every try
 if(!('mapStyle' in read('settings',{})))settings.maze='random';
+// since version 8.1 the number of guardians follows the map and the difficulty
+if(!('guardMix' in read('settings',{})))settings.guards='auto';
 // drop old settings we no longer have
 for(const k in settings)if(!(k in settingDefaults))delete settings[k];
 const settingListeners=[];

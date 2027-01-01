@@ -40,10 +40,12 @@ const scenery=[];
 
 // Red light of the guardians. Every open tile stores how much light of guardian 1, 2 and 3
 // reaches it along the corridors (red, green, blue) and alpha marks open tiles.
-// Guardians 4 and 5 are in a second maze below the first.
-const spillData=new Uint8Array(W*H*8),spill=new THREE.DataTexture(spillData,W,H*2);
+// Guardians 4 to 7 are in a second maze below the first, 8 to 10 in a third one, which is only read when there are so many.
+const mostFoes=10,spillData=new Uint8Array(W*H*12),spill=new THREE.DataTexture(spillData,W,H*3);
+// where the light of guardian i on tile n is kept
+const spillAt=(n,i)=>i<3?n*4+i:i<7?(n+W*H)*4+i-3:(n+W*H*2)*4+i-7;
 const shared={
- spill:{value:spill},foes:{value:[0,1,2,3,4].map(()=>new THREE.Vector3())},aura:{value:0},
+ spill:{value:spill},foes:{value:Array.from({length:mostFoes},()=>new THREE.Vector3())},foeCount:{value:0},aura:{value:0},
  lampOn:{value:.8},day:{value:0},shade:{value:new THREE.Color()},clock:{value:0},high:{value:1},thick:{value:0},mist:{value:new THREE.Vector2(10,36)},focus:{value:new THREE.Vector2(12,8)},peek:{value:0},
  // the waves of light of js3d/satisfy.js: x, y, radius, strength. waveOn: 0 none, 1 light only, 2 the walls rise a little too
  wave:{value:[new THREE.Vector4(),new THREE.Vector4()]},waveTint:{value:[new THREE.Color(),new THREE.Color()]},waveOn:{value:0},
@@ -59,13 +61,16 @@ function flood(e,channel){
   const n=queue[head++],c=cost[n]+1;
   if(c<reachTiles)for(const v of graph[n])if(v!=null&&c<cost[v]&&tail<queue.length){cost[v]=c;queue[tail++]=v}
  }
- for(const n of paths)if(cost[n]<reachTiles)spillData[(channel<3?n:n+W*H)*4+channel%3]=255*Math.pow(1-cost[n]/reachTiles,1.15)
+ // every tile the light got to is in the queue
+ for(let i=0;i<tail;i++){const n=queue[i];if(cost[n]<reachTiles)spillData[spillAt(n,channel)]=255*Math.pow(1-cost[n]/reachTiles,1.15)}
 }
 function castAura(r,t){
  const on=r&&setting('aura');shared.aura.value=on?1:0;
  if(!on)return;
- for(let i=0;i<spillData.length;i+=4)spillData[i]=spillData[i+1]=spillData[i+2]=0;
+ for(let i=0;i<W*H*4;i+=4)spillData[i]=spillData[i+1]=spillData[i+2]=0;
+ spillData.fill(0,W*H*4);shared.foeCount.value=Math.min(mostFoes,r.foes.length);
  r.foes.forEach((e,i)=>{
+  if(i>=mostFoes)return;
   flood(e,i);
   // torch flicker
   shared.foes.value[i].set(e.x,.92+.08*Math.sin(t*9+i*2)*Math.sin(t*5.3+i),e.y)
@@ -93,7 +98,7 @@ a=instanceMatrix*a;b=mat3(instanceMatrix)*b;
 vW=(modelMatrix*a).xyz;vN=normalize(mat3(modelMatrix)*b);vEmit=emit;}`;
 const pieceTop=`#include <common>
 varying vec3 vW,vN;varying float vEmit;
-uniform sampler2D spill;uniform vec3 foes[5];uniform vec3 shade;uniform float aura,clock,high,thick,lampOn,day;uniform vec2 mist,focus;uniform float peek;uniform vec4 wave[2];uniform vec3 waveTint[2];uniform float waveOn;
+uniform sampler2D spill;uniform vec3 foes[${mostFoes}];uniform int foeCount;uniform vec3 shade;uniform float aura,clock,high,thick,lampOn,day;uniform vec2 mist,focus;uniform float peek;uniform vec4 wave[2];uniform vec3 waveTint[2];uniform float waveOn;
 #ifdef TILE
 uniform sampler2D mask;varying vec3 vInk,vStrip;
 uniform highp sampler2D litMap;uniform vec3 litTone;uniform vec4 litWave;uniform float litNow,litOn;
@@ -111,7 +116,7 @@ float hole=smoothstep(1.,.7,a*a/.23+b*b/.6)*smoothstep(len-.1,len-.45,along)*pee
 if(hole>fract(dot(floor(gl_FragCoord.xy/2.),vec2(.754877,.569840))))discard;}
 #endif`;
 const pieceLight=`
-float open=1.;vec3 reach=vec3(0.);vec2 more=vec2(0.);
+float open=1.;vec3 reach=vec3(0.),last=vec3(0.);vec4 more=vec4(0.);
 #ifdef TILE
 vec2 q=vW.xz+vN.xz*.5;
 #else
@@ -121,12 +126,13 @@ vec2 q=vW.xz;
 for(int i=0;i<4;i++){
  vec2 o=vec2(float(i&1),float(i>>1)),k=mix(1.-f,f,o);ivec2 c=ivec2(b+o);
  if(c.x<0||c.y<0||c.x>${W-1}||c.y>${H-1})continue;
- vec4 s=texelFetch(spill,c,0);float g=k.x*k.y*s.a;reach+=s.rgb*g;more+=texelFetch(spill,c+ivec2(0,${H}),0).rg*g;sum+=g;
+ vec4 s=texelFetch(spill,c,0);float g=k.x*k.y*s.a;reach+=s.rgb*g;more+=texelFetch(spill,c+ivec2(0,${H}),0)*g;sum+=g;
+ if(foeCount>7)last+=texelFetch(spill,c+ivec2(0,${H*2}),0).rgb*g;
 }
-reach/=max(sum,.001);more/=max(sum,.001);open=sum;}
+reach/=max(sum,.001);more/=max(sum,.001);last/=max(sum,.001);open=sum;}
 float heat=0.,core=0.;
-if(aura>0.)for(int i=0;i<5;i++){
- float r=i==0?reach.x:i==1?reach.y:i==2?reach.z:i==3?more.x:more.y;if(r<.004)continue;
+if(aura>0.)for(int i=0;i<foeCount;i++){
+ float r=i<3?reach[i]:i<7?more[i-3]:last[i-7];if(r<.004)continue;
  vec3 l=vec3(foes[i].x,.6,foes[i].z)-vW;float d=length(l.xz),side=.3+.9*max(dot(vN,normalize(l)),0.);
  float pool=1.7*exp(-d*d*1.5),wide=1.15*exp(-d*.24);
 #ifdef TILE
@@ -459,6 +465,7 @@ function buildMaze(){
  paint();
  layMaze([floorMesh,wallMesh,capMesh,trimMesh],n=>paths.has(n),painted,setting('arenaColors'));
  for(let n=0;n<W*H;n++){for(let i=0;i<3;i++)spillData[n*4+i]=0;spillData[n*4+3]=paths.has(n)?255:0}
+ spillData.fill(0,W*H*4);
  if(typeof decorate==='function')decorate();
  spill.needsUpdate=true
 }
@@ -476,8 +483,8 @@ let arenaPreview;
  const photo=th=>{
   if(!set){
    set=mazeSet(group,425);set[3].receiveShadow=false;
-   const data=new Uint8Array(W*H*8);for(const n of open)data[n*4+3]=255;
-   light=new THREE.DataTexture(data,W,H*2);light.needsUpdate=true;
+   const data=new Uint8Array(W*H*12);for(const n of open)data[n*4+3]=255;
+   light=new THREE.DataTexture(data,W,H*3);light.needsUpdate=true;
    target=new THREE.WebGLRenderTarget(w,h,{colorSpace:THREE.SRGBColorSpace});target.isXRRenderTarget=true // same colours as on the screen
   }
   layMaze(set,n=>open.has(n),th,true,n=>there.has(n),25,17);
@@ -520,7 +527,7 @@ const pads=[[0,'#ffcc45','#f2b84a'],[24,'#4dffe3','#5cc9bd']].map(([x,c,soft])=>
 
 // guardians: 4 meteor, 5 bug, 6 octo, 7 slime, 8 saucer
 function guardian(i){
- const g=new THREE.Group(),body=new THREE.Group(),color=['#ff8a3d','#5b7bff','#e45cf0','#6bea62','#ffe14d'][i],u=.078,parts=[];g.add(body);
+ const g=new THREE.Group(),body=new THREE.Group(),color=['#ff8a3d','#5b7bff','#e45cf0','#6bea62','#ffe14d'][i]||guardianLooks[i][1],u=.078,parts=[];g.add(body);
  const box=(w,h,d,x,y,z,c,s=.35,rx=0,ry=0,rz=0)=>parts.push([geo,w,h,d,x,y,z,c,s,rx,ry,rz]);
  const grow=(cells,y,z=0)=>parts.push([voxels(cells,u),1,1,1,0,y,z,null]);
  if(i===0){
@@ -550,7 +557,8 @@ function guardian(i){
   for(let k=0;k<8;k++){const a=k*Math.PI/4+.39;box(.08,.06,.08,Math.cos(a)*.47,.5,Math.sin(a)*.47,k%2?'#ff5a4d':'#ffffff',1.8)}
   for(const s of [-1,1])box(.08,.12,.05,s*.1,.74,.27,'#1a1030',0);
   box(.2,.16,.2,0,.3,0,'#8a5a14',.3);box(.12,.08,.12,0,.2,0,'#8ff4ff',2)
- }else{
+ }else if(i>4)plainGhost(i,box,grow,blob);
+ else{
   grow(blob(4.4,4.4,4.2,(x,y,z)=>y>1?['#3b3fb8',.5]:[(x+z+8)%4?'#d955e6':'#b93fd0',.42]),.62);
   box(.34,.34,.05,0,.6,.35,'#ffffff',.8);box(.15,.22,.05,.02,.59,.385,'#140a30',0);box(.06,.06,.02,.05,.66,.415,'#ffffff',1.6);
   for(const x of [-.27,-.09,.09,.27])for(const z of [-.18,.14]){box(.1,.3,.1,x,.2,z,'#b93fd0',.4,0,0,x*1.2);box(.12,.08,.12,x*1.3,.05,z*1.2,color,.6)}
@@ -632,7 +640,19 @@ function drawShield(r,t,dt){
 }
 
 const actors=new THREE.Group();scene.add(actors);
-const heroModels={},foes=[0,1,2,3,4].map(i=>{const f=guardian(i);actors.add(f.g);return f});
+const heroModels={};
+// One model per look. They are made when they are needed first, one in a frame, and kept.
+const foeModels=[],lookOf=e=>e.look??e.type-4,foeOf=e=>foeModels[lookOf(e)];
+let foesDue=[];
+function makeFoe(look){const f=foeModels[look]=guardian(look);f.g.visible=false;actors.add(f.g);return f}
+function placeFoe(f,e){f.g.visible=true;f.g.position.set(e.x,0,e.y);f.body.rotation.y=face(e.d);f.spin=0}
+function makeFoes(r){
+ const e=foesDue.shift();if(e)return placeFoe(foeOf(e)||makeFoe(lookOf(e)),e);
+ // nothing to do on the menu: get the others ready
+ if(r||last<restUntil)return;
+ const look=guardianLooks.findIndex((_,i)=>!foeModels[i]);if(look>=0){makeFoe(look);restUntil=last+.25}
+}
+let restUntil=3;
 let hero,shown;
 // build all runners at the start, so no round begins with a hiccup
 for(const k of roster){const m=heroModels[k]={gait:0,step:0,spin:0,lean:0,bump:0,...heroModel(k)};m.g.visible=false;actors.add(m.g)}
@@ -641,12 +661,12 @@ function newActors(r){
  for(const k in heroModels)heroModels[k].g.visible=false;
  hero=heroModels[r.p.hero];hero.g.visible=true;
  hero.g.rotation.y=face(r.p.d);hero.spin=hero.gait=hero.lean=hero.bump=0;held=false;wardBreak=wardFade=gone=0;nearSeen=r.nearAt;filmOff();for(const q of dashes)q.life=0;
- foes.forEach((f,i)=>{f.g.visible=i<r.foes.length});
- r.foes.forEach((e,i)=>{const f=foes[i];f.g.position.set(e.x,0,e.y);f.body.rotation.y=face(e.d);f.spin=0});
+ for(const f of foeModels)if(f)f.g.visible=false;
+ foesDue=r.foes.filter(e=>{const f=foeOf(e);if(f)placeFoe(f,e);return !f});
  for(const q of puffs)q.life=0
 }
 // blob shadows
-const shade=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({map:softDot,color:'#000000',transparent:true,opacity:.75,depthWrite:false,fog:false}),6);
+const shade=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({map:softDot,color:'#000000',transparent:true,opacity:.75,depthWrite:false,fog:false}),mostFoes+1);
 shade.frustumCulled=false;shade.renderOrder=-1;scene.add(shade);
 // sparks and shards
 function swarm(geometry,count){
@@ -795,23 +815,26 @@ function drawRound(r,t,dt){
  const drop=1.05-q.body.position.y*1.8;shade.count=0;put(shade,p.x,.02,p.y+.04,drop,1,drop);
  const aura=setting('aura');
  r.foes.forEach((e,i)=>{
-  const f=foes[i],o=f.g.position,b=f.body,pulse=Math.sin(t*9+i*2)*Math.sin(t*5.3+i),k=quick()?1:1-Math.exp(-dt*28);
+  const look=lookOf(e),f=foeModels[look];if(!f)return;
+  const o=f.g.position,b=f.body,pulse=Math.sin(t*9+i*2)*Math.sin(t*5.3+i),k=quick()?1:1-Math.exp(-dt*28);
   // small lag rounds off the corners
   o.x+=(e.x-o.x)*k;o.z+=(e.y-o.z)*k;
-  b.rotation.y=turnTo(f,b.rotation.y,face(e.d),i===1?20:13,dt);
+  b.rotation.y=turnTo(f,b.rotation.y,face(e.d),look===1?20:13,dt);
   const lean=Math.max(-.3,Math.min(.3,-f.spin*.04));
-  if(i===0){ // meteor: heavy, rocks from side to side
+  if(look===0){ // meteor: heavy, rocks from side to side
    b.position.y=.04+Math.abs(Math.sin(t*4))*.07;b.rotation.x=.1+Math.sin(t*8)*.05;b.rotation.z=lean+Math.sin(t*4)*.13
-  }else if(i===1){ // bug: low and twitchy
+  }else if(look===1){ // bug: low and twitchy
    b.position.y=.03+Math.abs(Math.sin(t*15))*.035;b.rotation.x=.08;b.rotation.z=lean+Math.sin(t*15)*.05;b.position.x=Math.sin(t*7.5)*.03
-  }else if(i===3){ // slime: hops and squashes
+  }else if(look===3){ // slime: hops and squashes
    const j=Math.abs(Math.sin(t*6));b.position.y=j*.13;b.scale.set(1.1-j*.14,.86+j*.2,1.1-j*.14);b.rotation.x=.08;b.rotation.z=lean
-  }else if(i===4){ // saucer: hovers and wobbles
+  }else if(look===4){ // saucer: hovers and wobbles
    b.position.y=.12+Math.sin(t*3)*.05;b.rotation.x=.12+Math.sin(t*4.1)*.08;b.rotation.z=lean*1.6+Math.cos(t*4.1)*.08
-  }else{ // octo: floats and pulses like a jellyfish
+  }else if(look===2){ // octo: floats and pulses like a jellyfish
    const j=Math.sin(t*5);b.position.y=.12+j*.08;b.scale.set(1-j*.06,1+j*.09,1-j*.06);b.rotation.x=.12;b.rotation.z=lean
+  }else{ // all the others walk with a light bounce
+   b.position.y=.03+Math.abs(Math.sin(t*5+look))*.06;b.rotation.x=.08;b.rotation.z=lean+Math.sin(t*5+look)*.06
   }
-  if(typeof ghostMotion==='function')ghostMotion(f,i,e,t,dt);
+  if(typeof ghostMotion==='function')ghostMotion(f,look,e,t,dt);
   f.ring.visible=!!e.chase;f.ring.rotation.z=t*1.5;
   f.halo.visible=aura;f.halo.material.opacity=.55+.08*pulse;put(shade,o.x,.02,o.z,1.05,1,1.05)
  });
@@ -1020,6 +1043,7 @@ function render(t){
  document.body.dataset.runner=r?r.p.hero:choice;
  if(r&&shown!==r){shown=r;newActors(r);buildMaze();rise=0}
  else if(built!==mazeSize()||painted!==arenaNow())buildMaze();
+ makeFoes(r);
  // the walls of a new maze rise out of the floor, under the fade of cut() in js/ui.js
  if(state!=='PAUSED')rise=Math.min(1,rise+dt*1.4);
  maze.scale.y=Math.max(.02,smooth(rise));

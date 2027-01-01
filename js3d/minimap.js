@@ -166,7 +166,7 @@ function paintPixels(){
   else if(d>=R+3&&d<R+4)rim[i]=dark
  }
 }
-// icons. o outline, w white, c own colour, d darker, k black, p pink
+// icons. o outline, w white, c own colour, d darker, k black, p pink, b blue, y yellow, g green
 const icons={
  cat:['oo.....oo','oco...oco','occooocco','occccccco','ocwcccwco','ockccckco','occcpccco','.occccco.','..ooooo..'],
  dog:['.ooooooo.','oocccccoo','odcccccdo','odwcccwdo','odkccckdo','odcwwwcdo','oocwkwcoo','.oocwcoo.','...ooo...'],
@@ -178,12 +178,27 @@ const icons={
  octo:['.ooooo.','occccco','ocwwwco','ocwkwco','occccco','ocococo','o.o.o.o'],
  slime:['...o...','..oco..','.occco.','occccco','owkckwo','occccco','.ooooo.'],
  ufo:['..ooo..','.odwdo.','.owkwo.','occccco','ocdcdco','.ooooo.','..o.o..'],
+ shroom:['.ooooo.','owccwco','occwcco','ooooooo','.okwko.','.owwwo.','..ooo..'],
+ robo:['...o...','.ooooo.','occccco','okbkbko','occccco','odkkkdo','.ooooo.'],
+ jelly:['.ooooo.','occwcco','ockckco','occccco','.ococo.','.ocoo..','..o....'],
+ crab:['oo...oo','oco.oco','.ooooo.','occccco','okcccko','occccco','o.o.o.o'],
+ snail:['..ooo..','.odddoo','odwddoc','oddwdoc','.odddoo','occcco.','oooooo.'],
+ bat:['o.o.o.o','ooocooo','occccco','ockckco','occwcco','oo.c.oo','...o...'],
+ boo:['.ooooo.','owwwwwo','owkwkwo','owwwwwo','owwkwwo','owwwwwo','owowowo'],
+ cactus:['..ooo..','..oco.o','o.ocooo','ooocoo.','occcdo.','.ooco..','..ooo..'],
+ pumpkin:['...oo..','.oogoo.','occdcco','okcdcko','occccco','odkkkdo','.ooooo.'],
+ drako:['ow...wo','occocco','occccco','ockckco','odcccco','.occcoo','..ooo..'],
+ bee:['.oo.oo.','owwowwo','.ooooo.','ockckco','okkkkko','occccco','.ooooo.'],
+ penguin:['.ooooo.','occccco','ocwcwco','owkwkwo','owwywwo','ocwwwco','.oyoyo.'],
+ frog:['oo...oo','owo.owo','okoooko','occccco','okccoko','ockkkco','.ooooo.'],
+ cube:['ooooooo','owcccdo','ockckdo','occccdo','ocwwcdo','odddddo','ooooooo'],
+ star:['...o...','..oco..','ooocooo','occccco','.okcko.','.occco.','oo...oo'],
  gem:['...o...','..owo..','.owwco.','owwccco','owcccdo','.occdo.','..odo..','...o...'],
  gemBig:['....o....','...owo...','..owwco..','.owwccco.','owwccccco','owccccddo','.occccdo.','..occdo..','...odo...','....o....'],
  shield:['ooooooo','owwbbbo','owwbbbo','owbbbbo','.obbbo.','..obo..','...o...'],
  N:['ooooooo','owooowo','owwoowo','owowowo','owoowwo','owooowo','ooooooo']
 };
-const paletteOf=(c,d)=>({o:ink('#07060f'),w:ink('#ffffff'),k:ink('#141022'),p:ink('#ff8fc7'),b:ink('#3f9dff'),c:ink(c),d:ink(d)});
+const paletteOf=(c,d)=>({o:ink('#07060f'),w:ink('#ffffff'),k:ink('#141022'),p:ink('#ff8fc7'),b:ink('#3f9dff'),y:ink('#ffb02e'),g:ink('#3fae4e'),c:ink(c),d:ink(d)});
 const darker=c=>'#'+[1,3,5].map(i=>Math.round(parseInt(c.slice(i,i+2),16)*.62).toString(16).padStart(2,'0')).join('');
 const palettes={};
 const palette=c=>palettes[c]??=paletteOf(c,darker(c));
@@ -203,7 +218,8 @@ function arrow(x,y,a,size,color,border){
   if(line)out[py*w+px]=fill?color:border
  }
 }
-const foeInks=['#ff8a3d','#5b8bff','#f06cff','#6bea62','#ffe14d'],foeIcons=['meteor','bug','octo','slime','ufo'],heroIcons={1:'cat',2:'dog',3:'panda',4:'lion',5:'wolf'};
+// by look, see guardianLooks in js/enemies.js. Some colours are brighter here than on the model
+const foeInks={1:'#5b8bff',2:'#f06cff'},foeIcons=['meteor','bug','octo','slime','ufo','shroom','robo','jelly','crab','snail','bat','boo','cactus','pumpkin','drako','bee','penguin','frog','cube','star'],heroIcons={1:'cat',2:'dog',3:'panda',4:'lion',5:'wolf'};
 const turnSteps=32; // the map turns in small steps, that flickers less than every angle
 function drawPixels(r,t){
  const {w,h,u,full,image,out,rim,inside,R}=pix,type=r.p.hero,white=ink('#ffffff'),black=ink('#07060f'),red=ink('#ff2038');
@@ -236,7 +252,8 @@ function drawPixels(r,t){
  }
  if(setting('mapEnemies'))r.foes.forEach((e,i)=>{
   const [x,y]=at(e.x,e.y);if(!full&&Math.hypot(x,y)>R-3)return;
-  stamp(icons[foeIcons[i]],cx+x,cy+y,palette(foeInks[i]),e.chase&&(t*4+i*.33)%1<.5?red:0)
+  const look=lookOf(e);
+  stamp(icons[foeIcons[look]],cx+x,cy+y,palette(foeInks[look]||guardianLooks[look][1]),e.chase&&(t*4+i*.33)%1<.5?red:0)
  });
  // runner: the head stays upright, the arrow shows where it runs
  const [x,y]=at(r.p.x,r.p.y),look=turn+Math.PI/2-(hero?hero.g.rotation.y:face(r.p.d)),a=Math.round(look/.7854)*.7854;

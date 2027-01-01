@@ -1,4 +1,4 @@
-// Detailed guardians in fine pixels: 0 meteor, 1 bug, 2 octo, 3 slime, 4 saucer. Drawn by guardian() and drawRound() in render3d.js.
+// Detailed guardians in fine pixels: 0 meteor, 1 bug, 2 octo, 3 slime, 4 saucer, 5 to 19 in js3d/more-ghosts.js. Drawn by guardian() and drawRound() in render3d.js.
 // Each one is a single mesh plus one for its bright edge. Limbs move in the vertex shader.
 const {ghostModel,ghostMotion}=(()=>{
  const {sin,cos,abs,max,min,floor,ceil,hypot,atan2,PI}=Math,T=PI*2,u=.039;
@@ -16,7 +16,8 @@ const {ghostModel,ghostMotion}=(()=>{
   const skin={p:[],n:[],c:[],e:[],b:[],i:[]},rim={p:[],n:[],b:[],i:[]},pane={p:[],n:[],c:[],e:[],b:[],i:[]};
   
   // f(x,y,z) gives nothing, a colour or [colour,glow]. o: p place, ao shade beside steps, grain, glow, move, edge and face = which mesh
-  function vox(u,[x0,x1,y0,y1,z0,z1],f,{p=[0,0,0],ao=.25,grain=.05,glow=.2,move=[STILL,0],edge=true,face=true,glass=false}={}){
+  function vox(u,[x0,x1,y0,y1,z0,z1],f,{p=[0,0,0],ao=.25,grain=.05,glow=.2,move=[STILL,0],edge=true,face=true,glass=false,flip=1}={}){
+   if(flip<0){const g=f;f=(x,y,z)=>g(-x,y,z);[x0,x1]=[-x1,-x0]} // the same part for the other side
    const N=[x1-x0+3,y1-y0+3,z1-z0+3],S=[1,N[0],N[0]*N[1]],map=new Int16Array(N[0]*N[1]*N[2]),looks=[null],names=new Map(),lo=[x0-1,y0-1,z0-1];
    for(let z=z0;z<=z1;z++)for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
     const q=f(x,y,z);if(!q)continue;
@@ -255,13 +256,15 @@ const {ghostModel,ghostMotion}=(()=>{
  const bigEye=['....WWWWW....','..WWWWWWWWW..','.WWWWWWWWWWW.','.WWWPPPPPWWW.','WWWPHHHPPPWWW','WWPPHHHPPPPWW','WWPPHHHPPPPWW','WWPPPPPPPPPWW','WWIPPPPPhhIWW','.WIIPPPPhhIW.','.WWIIIIIIIWW.','..WWIIIIIWW..','....WWWWW....'];
  const grin=['K.....K','KKKTTKK','.KRRRK.'],blush=['.CC.','CCCC','.CC.'];
  // eyes at x +-ex, mouth and cheeks below. When it hunts the cheeks puff up and two small brows come out.
- function face(b,f,{v=.026,ex=.125,y,down=.16,cheek=.23,iris='#3f8cff',ink='#3a2450',one=false}){
+ // ef: surface under the eyes if they stand somewhere else. eyes, mouth: false when the model brings its own
+ let stern=false; // without the cute look the new ones always frown and never blush
+ function face(b,f,{v=.026,ex=.125,y,down=.16,cheek=.23,iris='#3f8cff',ink='#3a2450',one=false,ef=f,eyes=true,mouth=true}){
   const cols={W:['#ffffff',.5],P:['#1c1230',0],H:['#ffffff',1],h:['#dff4ff',.7],I:[iris,.5]},s=[-1,1];
-  for(const q of one?[0]:s)decal(b,v,one?bigEye:eye.map(r=>q<0?r.replace('PHHPP','PPHHP'):r),cols,q*ex,y,f,{move:[BLINK,0,[q*ex,y,0]]});
-  decal(b,v,grin,{K:[ink,.1],T:['#ffffff',.6],R:['#ff6f8c',.4]},0,y-down,f);
+  if(eyes)for(const q of one?[0]:s)decal(b,v,one?bigEye:eye.map(r=>q<0?r.replace('PHHPP','PPHHP'):r),cols,q*ex,y,ef,{move:[BLINK,0,[q*ex,y,0]]});
+  if(mouth)decal(b,v,grin,{K:[ink,.1],T:['#ffffff',.6],R:['#ff6f8c',.4]},0,y-down,f);
   for(const q of s){
-   const x=q*cheek,cy=y-down*.82;decal(b,v,blush,{C:['#ff7f9c',.35]},x,cy,f,{move:[PUFF,0,[x,cy,f(x,cy)]]});
-   const h=(one?7.7:5.4)*v,rows=['BBB..','.BBBB'];decal(b,v,q<0?rows:rows.map(r=>[...r].reverse().join('')),{B:[ink,.1]},q*(one?.085:ex*.92),y+h,f,{move:[BROW,0]})
+   const x=q*cheek,cy=y-down*.82;if(!stern)decal(b,v,blush,{C:['#ff7f9c',.35]},x,cy,f,{move:[PUFF,0,[x,cy,f(x,cy)]]});
+   const h=(one?7.7:ef!==f?4.2:5.4)*v,rows=['BBB..','.BBBB'];decal(b,v,q<0?rows:rows.map(r=>[...r].reverse().join('')),{B:[ink,.1]},q*(one?.085:ex*.92),y+h-(stern?v:0),ef===f?f:(i,j)=>ef(i,j)+.012,{move:[stern?STILL:BROW,0]})
   }
  }
  const foot=(b,x,y,z,c,k,size=[3.4,2.5,3.9])=>b.vox(u,[-4,4,-2,3,-4,4],(i,j,l)=>egg(i,j+.3,l,...size)?c:null,{p:[x,y,z],ao:0,grain:0,move:[FOOT,k,[x,y,z]]});
@@ -357,6 +360,8 @@ const {ghostModel,ghostMotion}=(()=>{
   }
  ];
 
+ const more=moreGhosts({u,egg,front,face,decal,foot,torch,TX,TZ,STILL,LEG,BEND,WAVE,ORBIT,LAMP,FIRE,BLINK});
+
  // ---- moving limbs. pose: step, walking 0..1, anger 0..1, time
  const limbs=`attribute vec4 bone;uniform vec4 pose;
 void limb(inout vec3 p,inout vec3 n){
@@ -416,27 +421,32 @@ void main(){gl_FragColor=vec4(mix(tint,fogTint,.45*smoothstep(mist.x,mist.y,away
   keys.forEach((q,i)=>n.set(q,i*3));g.setAttribute('position',P);g.setAttribute('normal',new THREE.BufferAttribute(n,3));g.setAttribute('bone',new THREE.BufferAttribute(new Float32Array(P.count*4),4));
   return mesh(f.fine.g,g,f.fine.edge.material,false)
  }
- const edges=['#ff8a2a','#6a8cff','#ff6af2','#7dff5a','#ffe02e'],paces=[0,17,10,12,0];
+ const edges=['#ff8a2a','#6a8cff','#ff6af2','#7dff5a','#ffe02e','#ff5a6e','#4ff0e4','#c0a0ff','#ff8044','#ff7ab0','#a06cff','#dfeaff','#4fe08a','#ffa02e','#2ee6d0','#ffd83a','#6a9aff','#a8f03a','#c4cae8','#fff07a'];
+ const paces=[0,17,10,12,0,12,16,9,18,6,14,8,11,11,13,16,15,11,10,8];
  const calm=matchMedia('(prefers-reduced-motion: reduce)');
  function ghostModel(i){
-  // looks: the detailed ones and the cute ones, both share the materials
-  const looks=[models,cutes].map(list=>{const b=builder();list[i](b);return b}),[now,cute]=looks.map(b=>[b.geometry(b.skin),b.geometry(b.rim)]);
-  const g=new THREE.Group(),pose={value:new THREE.Vector4(0,0,0,i*2)},body=mesh(g,now[0],skinned(pose)),edge=mesh(g,now[1],edged(pose,edges[i]),false),pane=looks[1].pane;
-  body.customDepthMaterial=shadowed(pose);
-  let glass=null;
-  if(pane.i.length){const m=skinned(pose);m.transparent=true;m.opacity=.13;m.depthWrite=false;glass=mesh(g,looks[1].geometry(pane),m,false);glass.renderOrder=2}
-  return {g,body,edge,pose,now,cute,glass,hop:i*.4}
+  // looks: the cute one and the stern one, both share the materials. Each is built when it is needed for the first time
+  const g=new THREE.Group(),pose={value:new THREE.Vector4(0,0,0,i*2)},first=!!setting('foeCute'),looks={};
+  const fine={g,pose,glass:null,look:i,hop:i*.4,shape(cute){
+   if(looks[cute])return looks[cute];
+   const b=builder();stern=!cute&&i>4;(i>4?more[i-5]:(cute?cutes:models)[i])(b);stern=false;
+   if(b.pane.i.length){const m=skinned(pose);m.transparent=true;m.opacity=.13;m.depthWrite=false;fine.glass=mesh(g,b.geometry(b.pane),m,false);fine.glass.renderOrder=2}
+   return looks[cute]=[b.geometry(b.skin),b.geometry(b.rim)]
+  }},shape=fine.shape(first);
+  fine.body=mesh(g,shape[0],skinned(pose));fine.edge=mesh(g,shape[1],edged(pose,edges[i]),false);fine.body.customDepthMaterial=shadowed(pose);
+  return fine
  }
  // soft bounce for the cute ones: how high, how much squash, hops per second
- const bounces=[[.07,.1,1.5],[.045,.08,2.1],[.08,.1,1.3],[.11,.17,1.5],[.07,.05,.9]];
+ const bounces=[[.07,.1,1.5],[.045,.08,2.1],[.08,.1,1.3],[.11,.17,1.5],[.07,.05,.9],[.07,.13,1.6],[.02,.03,2.2],[.1,.14,1.1],[.03,.05,2.4],[.015,.07,1.1],[.1,.07,1.8],[.08,.07,1],[.05,.06,1.6],[.08,.12,1.4],[.06,.08,1.7],[.08,.05,2.3],[.04,.05,1.9],[.15,.17,1.2],[.06,.04,1.2],[.1,.06,1.3]];
+ const floats=new Set([2,4,7,10,11,15,19]); // these never touch the floor
  function bouncing(f,i,anger,walk){
   const b=f.body,[high,soft]=bounces[i],a=f.fine.hop*T,j=.5-.5*cos(a),y=1+soft*(j-.45)*(.6+.4*walk),x=1/Math.sqrt(y),lean=max(-.22,min(.22,-f.spin*.035));
-  b.position.set(0,(i===2||i===4?.05:.01)+high*j*(1+.25*anger),0);b.scale.set(x,y,x);
+  b.position.set(0,(floats.has(i)?.05:.01)+high*j*(1+.25*anger),0);b.scale.set(x,y,x);
   b.rotation.x=.05+.05*anger+.03*sin(a);b.rotation.z=lean+(.035+.02*anger)*sin(a*.5)
  }
  function ghostMotion(f,i,e,t,dt){
-  const m=f.fine,on=setting('foeDetail'),cute=on&&setting('foeCute');if(!m)return;
-  [m.body.geometry,m.edge.geometry]=cute?m.cute:m.now;if(m.glass)m.glass.visible=cute;
+  const m=f.fine,on=setting('foeDetail'),cute=on&&!!setting('foeCute');if(!m)return;i=m.look;
+  if(on)[m.body.geometry,m.edge.geometry]=m.shape(cute);if(m.glass)m.glass.visible=cute;
   m.body.visible=on;f.plain.visible=!on;m.edge.visible=on&&setting('foeLight');
   if(!on&&setting('foeLight'))m.simple||=plainEdge(f);
   if(m.simple)m.simple.visible=!on&&setting('foeLight');
@@ -444,7 +454,7 @@ void main(){gl_FragColor=vec4(mix(tint,fogTint,.45*smoothstep(mist.x,mist.y,away
   v.y+=((e.next!=null?slow:0)-v.y)*k;v.z+=((e.chase?1:0)-v.z)*k;
   v.x=(v.x+dt*paces[i]*(.25+.75*v.y))%(T*10);v.w+=dt*slow; // stands still while paused
   m.hop=(m.hop+dt*slow*bounces[i][2]*(1+.45*v.z))%2;
-  if(cute)bouncing(f,i,v.z,v.y);else{if(i!==2&&i!==3)f.body.scale.setScalar(1);if(i!==1)f.body.position.x=0}
+  if(cute||i>4)bouncing(f,i,v.z,v.y);else{if(i!==2&&i!==3)f.body.scale.setScalar(1);if(i!==1)f.body.position.x=0}
  }
  return {ghostModel,ghostMotion}
 })();
