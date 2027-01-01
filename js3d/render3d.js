@@ -40,7 +40,9 @@ const shared={
  spill:{value:spill},foes:{value:[0,1,2,3,4].map(()=>new THREE.Vector3())},aura:{value:0},
  lampOn:{value:.8},day:{value:0},shade:{value:new THREE.Color()},clock:{value:0},high:{value:1},thick:{value:0},mist:{value:new THREE.Vector2(10,36)},focus:{value:new THREE.Vector2(12,8)},peek:{value:0},
  // the waves of light of js3d/satisfy.js: x, y, radius, strength. waveOn: 0 none, 1 light only, 2 the walls rise a little too
- wave:{value:[new THREE.Vector4(),new THREE.Vector4()]},waveTint:{value:[new THREE.Color(),new THREE.Color()]},waveOn:{value:0}
+ wave:{value:[new THREE.Vector4(),new THREE.Vector4()]},waveTint:{value:[new THREE.Color(),new THREE.Color()]},waveOn:{value:0},
+ // the lit floor of js3d/floor.js. litMap: time of the first and the last visit per tile, -1 = never. litOn: 1 on, 2 calm
+ litMap:{value:new THREE.DataTexture(new Float32Array(W*H*4).fill(-1),W,H,THREE.RGBAFormat,THREE.FloatType)},litTone:{value:new THREE.Color()},litWave:{value:new THREE.Vector4()},litNow:{value:0},litOn:{value:0}
 };
 const reachTiles=7.5,cost=new Float32Array(W*H),queue=new Int16Array(W*H*2);
 function flood(e,channel){
@@ -88,6 +90,10 @@ varying vec3 vW,vN;varying float vEmit;
 uniform sampler2D spill;uniform vec3 foes[5];uniform vec3 shade;uniform float aura,clock,high,thick,lampOn,day;uniform vec2 mist,focus;uniform float peek;uniform vec4 wave[2];uniform vec3 waveTint[2];uniform float waveOn;
 #ifdef TILE
 uniform sampler2D mask;varying vec3 vInk,vStrip;
+uniform highp sampler2D litMap;uniform vec3 litTone;uniform vec4 litWave;uniform float litNow,litOn;
+vec2 litAt(ivec2 c){return c.x<0||c.y<0||c.x>${W-1}||c.y>${H-1}?vec2(-1.):texelFetch(litMap,c,0).rg;}
+// how much a neighbour belongs to the lit way
+float litJoin(ivec2 c){float a=litAt(c).r;return a<0.?0.:smoothstep(0.,.3,litNow-a);}
 #endif`;
 // walls between the camera and the runner dissolve, so the runner is never hidden
 const pieceCut=`
@@ -130,6 +136,27 @@ vec3 torch=vec3(1.,.012,.02)*heat+vec3(.7,.03,.02)*core;
 if(vN.y>.5&&vW.y<.3)outgoingLight*=mix(mix(vec3(.42),mix(shade,vec3(1.),.5),day),vec3(1.),smoothstep(.45,.95,open));
 else if(vN.y<.5)outgoingLight*=mix(mix(vec3(.45),mix(shade,vec3(1.),.2),day),vec3(1.),smoothstep(0.,.75,vW.y));
 else outgoingLight=mix(vec3(dot(outgoingLight,vec3(.3,.5,.2))),outgoingLight,mix(.85,1.15,day))*mix(.42,.72,day); // wall tops stay calm so the corridors stand out
+// the floor keeps the colour of the runner where it has been, in 1/16 tile pixels
+if(litOn>0.&&vN.y>.5&&vW.y<.3){
+ ivec2 c=ivec2(floor(vW.xz+.5));vec2 at=litAt(c);
+ if(at.r>=0.){
+  vec2 e=(floor((vW.xz+.5-vec2(c))*16.)+.5)/16.-.5,a=abs(e);ivec2 s=ivec2(sign(e));
+  float age=litNow-at.r,near=max(a.x,a.y);
+  float on=litOn>1.?smoothstep(0.,.5,age):1.-smoothstep(-.1,.02,mix(near,length(e),.6)-.2-age*4.5);
+  float fresh=litOn>1.?0.:max(1.-smoothstep(.15,1.2,age),.45*(1.-smoothstep(0.,1.,litNow-at.g))*smoothstep(0.,.12,litNow-at.g));
+  float jx=litJoin(c+ivec2(s.x,0)),jy=litJoin(c+ivec2(0,s.y)),jd=litJoin(c+s);
+  // line towards walls and dark tiles, closed at the inner corners
+  vec2 rim=step(vec2(.4375),a),soft=step(vec2(.375),a);
+  float line=max(max(rim.x*(1.-jx),rim.y*(1.-jy)),rim.x*rim.y*(1.-jd)),glowing=max(max(soft.x*(1.-jx),soft.y*(1.-jy)),soft.x*soft.y*(1.-jd));
+  line=(line*.7+glowing*.3)*smoothstep(.2,.8,age);
+  float d=distance(vec2(c)+e,litWave.xy)-litWave.z,win=litWave.w*(.45*smoothstep(.5,-1.5,d)+.55*exp(-d*d*.35));
+  on*=1.-.8*min(heat*1.6,1.); // red light always wins
+  float power=1.+2.3*fresh+1.2*win+1.5*line,lum=dot(outgoingLight,vec3(.3,.55,.15));
+  vec3 dark=outgoingLight*mix(vec3(1.),litTone,.55)+litTone*(.06+.6*lum)*power;
+  vec3 bright=mix(outgoingLight*mix(vec3(1.),litTone,min(.5+.12*power,.95)),litTone*(.25+.75*lum),min(.1+.13*power,.7));
+  outgoingLight=mix(outgoingLight,mix(dark,bright,day),on);
+ }
+}
 // a bright arena: more light, and red light takes the other colours away instead of fading on the light floor
 outgoingLight*=mix(vec3(1.),vec3(1.,.15,.15),min(heat,1.)*day);
 #endif
@@ -445,7 +472,7 @@ let arenaPreview;
   try{
    for(const c of scene.children)c.visible=!!c.isLight||c===group;
    Object.assign(shared.spill,{value:light});shared.mist.value=new THREE.Vector2(60,90);
-   shared.aura.value=shared.waveOn.value=shared.peek.value=shared.thick.value=shared.high.value=0;shared.lampOn.value=.9;
+   shared.aura.value=shared.waveOn.value=shared.litOn.value=shared.peek.value=shared.thick.value=shared.high.value=0;shared.lampOn.value=.9;
    sky.color.set('#dfe6ff');sky.groundColor.set('#4a3f66');sun.color.set('#fff0d6');sun.position.set(7,14,17);lamp.position.set(ox+6,2,oy+5);lamp.color.set(th.top);daylight(th);lamp.intensity=9-8*shared.day.value;flash.intensity=0;
    scene.fog.color.set(th.bg).lerp(mixer.set(th.neb),.16);if(th.day)scene.fog.color.copy(mixer.set(th.bg));scene.background=scene.fog.color;
    renderer.setRenderTarget(target);renderer.render(scene,lens);
@@ -991,7 +1018,7 @@ function render(t){
  aimCamera(r,playing,t,paused?0:dt);
  if(r){
   lamp.position.set(v.p.x,2,v.p.y);shared.focus.value.set(v.p.x,v.p.y);
-  drawRound(v,clock,paused?0:dt);if(typeof satisfyFrame==='function')satisfyFrame(v,clock,paused?0:dt);drawShatter(r)
+  drawRound(v,clock,paused?0:dt);if(typeof satisfyFrame==='function')satisfyFrame(v,clock,paused?0:dt);coinsFrame(clock,paused?0:dt);floorFrame(clock,paused?0:dt);drawShatter(r)
  }
  glow+=((playing?3:0)-glow)*(1-Math.exp(-dt*4));lamp.intensity=glow*(1-.7*shared.day.value);shared.clock.value=clock;
  castAura(v,clock);fogUp(r,playing,dt,paused);

@@ -571,3 +571,60 @@ test('the demo plays by itself, starts again, and touches nothing',()=>{
   run('stopDemo()');assert.equal(run('round'),null);assert.notEqual(run('state'),'DEMO');tick(STEP)
  }
 });
+
+test('one coin on every corner and crossing, none in straight corridors or under the start',()=>{
+ for(let seed=1;seed<40;seed++){
+  const {run}=load({seed}),r=run('fresh(1)'),graph=run('graph');
+  for(const n of run('paths')){
+   const [e,s,w,north]=graph[n],turns=(e!=null||w!=null)&&(s!=null||north!=null);
+   assert.equal(r.coins.has(n),turns&&n!==r.p.n)
+  }
+  assert.equal(r.coinsAll,r.coins.size)
+ }
+});
+test('a coin is taken once, pays 10 points and leaves crystals and multiplier alone',()=>{
+ const {run}=load();run(`round=fresh(1);state='PLAYING';advanceEnemy=()=>{};for(const e of round.foes)e.x=e.y=-50`);
+ const r=run('round'),n=[...r.coins][0],all=r.coinsAll;
+ run(`round.p=Object.assign(actor(${n},1),{hero:1,wish:null,turned:null,sinceTurn:9,ox:0,oy:0,flash:0,shieldLeft:0,safe:0})`);
+ run('takeCoins(round)');assert.equal(r.score,10);assert.equal(r.coinsGot,1);assert.equal(r.coins.size,all-1);
+ run('takeCoins(round)');assert.equal(r.score,10);assert.equal(r.mult,1);assert.equal(r.taken,0);
+ const m=[...r.coins][0];run(`settings.coins=false;[round.p.x,round.p.y]=point(${m});takeCoins(round)`);
+ assert.equal(r.score,10);assert.ok(r.coins.has(m))
+});
+test('the floor remembers every tile the runner was on, and only those',()=>{
+ const {run}=load();run(`round=fresh(1);state='PLAYING';advanceEnemy=()=>{};for(const e of round.foes)e.x=e.y=-50`);
+ const r=run('round'),been=new Set([r.p.n]);
+ for(let i=0;i<900;i++){if(i%40===0)run(`steer(round.p,${i/40%4})`);run('tick(1/90)');been.add(run('id(Math.round(round.p.x),Math.round(round.p.y))'))}
+ assert.ok(r.lit.size>4);for(const n of r.lit.keys())assert.ok(been.has(n)&&run('paths').has(n));
+ assert.equal(run('fresh(1).lit.size'),1)
+});
+
+test('six kinds of maps: one piece, no dead ends, never two tiles wide, a new one every time',()=>{
+ const {run}=load({seed:3});
+ for(const kind of run('Object.keys(maps)')){
+  const seen=new Set();
+  for(let i=0;i<150;i++){
+   const starts=run(`carve('${kind}')`),paths=run('paths');
+   assert.ok(starts.length>7,kind);assert.ok(run('sound()'),kind);assert.ok(paths.size>=110,kind+paths.size);
+   for(const n of paths){
+    assert.ok(n%25>0&&n%25<24&&n>24&&n<400,kind);
+    assert.ok(!(paths.has(n+1)&&paths.has(n+25)&&paths.has(n+26)),kind)
+   }
+   seen.add([...paths].sort().join())
+  }
+  assert.equal(seen.size,150)
+ }
+});
+test('mirror maps are symmetric, twist maps after half a turn',()=>{
+ const {run}=load();
+ for(let i=0;i<60;i++)for(const [kind,twin] of [['mirror',n=>n-n%25+24-n%25],['twist',n=>424-n]]){
+  run(`carve('${kind}')`);const paths=run('paths');for(const n of paths)assert.ok(paths.has(twin(n)),kind)
+ }
+});
+test('kind of map: a mix changes every try, a chosen kind stays',()=>{
+ const {run}=load();let last;const seen=new Set();
+ for(let i=0;i<80;i++){const {map}=run('fresh(1)');assert.notEqual(map,last);last=map;seen.add(map)}
+ assert.equal(seen.size,6);
+ for(const kind of run('Object.keys(maps)')){run(`settings.mapStyle='${kind}'`);for(let i=0;i<3;i++)assert.equal(run('fresh(1).map'),kind)}
+ run("settings.mapStyle='nonsense'");assert.ok(run('maps')[run('fresh(1).map')])
+});

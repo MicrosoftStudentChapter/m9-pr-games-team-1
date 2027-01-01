@@ -85,7 +85,7 @@ function again(){askVisitor(()=>{level=1;round=null;guest={};select()},begin)}
 function popup(title,content,kind=''){
  dialog.className=kind;dialog.innerHTML='<h2>'+title+'</h2>'+content;if(!dialog.open)dialog.showModal();navFocus();dialog.scrollTop=0
 }
-const rules='<p>Collect <strong>9 crystals</strong> in 60 seconds. One is out at a time, and each one thickens the fog.</p><p>The runner stops at walls, every corner needs a press. The guardians hunt you. <strong>One shield</strong> per round lasts 10 seconds and blocks one hit.</p><p>Quick crystals and slipping right past a guardian raise your <strong>multiplier</strong> up to ×5.</p><p>Choose one of five animals and one ability: <strong>Swift</strong> is always fast, <strong>Boost</strong> is a burst of speed, <strong>Phase</strong> runs right through guardians.</p>';
+const rules='<p>Collect <strong>9 crystals</strong> in 60 seconds. One is out at a time, and each one thickens the fog.</p><p>The runner stops at walls, every corner needs a press. The guardians hunt you. <strong>One shield</strong> per round lasts 10 seconds and blocks one hit.</p><p>Quick crystals and slipping right past a guardian raise your <strong>multiplier</strong> up to ×5. Every corner has one coin for 10 extra points.</p><p>Choose one of five animals and one ability: <strong>Swift</strong> is always fast, <strong>Boost</strong> is a burst of speed, <strong>Phase</strong> runs right through guardians.</p>';
 function help(){popup('HOW TO PLAY',rules+hint('help')+primary('GOT IT','close'),'guide')}
 let before;
 function pause(){
@@ -112,11 +112,13 @@ function result(){
  if(typeof noteGame==='function')noteGame({score:round.score,crystals:round.taken,round:round.level,won:state==='WON'});
  const who=topFive(round)&&(firstName(visitor?.name)||'GUEST'),rank=who?addScore(who,visitor||guest):0;
  const win=state==='WON',late=!win&&round.time>=60;
- page('<h1 style="color:'+(win?'var(--ice)':'var(--pink)')+'">'+(win?'ROUND '+round.level+' CLEARED':late?'OUT OF TIME!':'THE PANIC GOT YOU!')+'</h1><b>'+pad(round.score)+'</b><p>'+(win?'ON':'ROUND '+round.level+' ·')+' TRY '+round.tries+'</p>'+(rank?'<p class="rank">'+esc(who)+' IS NUMBER '+rank+' IN THE TOP FIVE</p>':'')+'<p>CRYSTALS　'+round.taken+' / 9</p>'+primary(win?'NEXT ROUND':'TRY AGAIN',win?'begin':'again')+link('Main menu','menu'),false,'result');
+ page('<h1 style="color:'+(win?'var(--ice)':'var(--pink)')+'">'+(win?'ROUND '+round.level+' CLEARED':late?'OUT OF TIME!':'THE PANIC GOT YOU!')+'</h1><b>'+pad(round.score)+'</b><p>'+(win?'ON':'ROUND '+round.level+' ·')+' TRY '+round.tries+'</p>'+(rank?'<p class="rank">'+esc(who)+' IS NUMBER '+rank+' IN THE TOP FIVE</p>':'')+'<p>CRYSTALS　'+round.taken+' / 9</p>'+pickedUp(round)+primary(win?'NEXT ROUND':'TRY AGAIN',win?'begin':'again')+link('Main menu','menu'),false,'result');
  screenEl.firstChild.className='result';
  // short wait so nobody skips this by mistake
  menuGuard=performance.now()+300;padRepeat=0;oldKeys=new Set(downKeys);
 }
+// coins and lit floor of this round, if they are switched on
+const pickedUp=r=>{const list=[];if(setting('coins'))list.push('COINS　'+r.coinsGot+' / '+r.coinsAll);if(setting('floorGlow'))list.push('FLOOR LIT　'+Math.round(r.lit.size/paths.size*100)+'%');return list.length?'<p class="extras">'+list.map(t=>'<span>'+t+'</span>').join(' ')+'</p>':''};
 // a short board still needs a decent run
 const topFive=r=>r.taken>2&&r.score>(scores[4]?.score??0);
 // Asha Rao becomes ASHA. digits are dropped, nobody's number goes on the board
@@ -145,7 +147,7 @@ function label(q,s){let el=$(q);if(el.textContent!==s)el.textContent=s}
 function hud(r){
  let lv=difficulty(r.time).level;
  label('#clock','◷ '+Math.ceil(60-r.time)+'s');label('#count','◆ '+(r.taken)+'/9');label('#points',pad(r.score));
- label('#level','ROUND '+r.level+' · '+(state==='READY_COUNTDOWN'?'TRY '+r.tries:['WARMUP','HUNT','AMBUSH','PANIC MODE'][lv]));
+ label('#level','ROUND '+r.level+' · '+(state==='READY_COUNTDOWN'?'TRY '+r.tries+' · '+mapNames[r.map]:['WARMUP','HUNT','AMBUSH','PANIC MODE'][lv]));
  $('#clock').style.color=$('#level').style.color=lv===3?'#ff497d':'';
  const type=r.p.type,key=inputMode==='gamepad'?'Ⓐ':inputMode==='touch'?'TAP':'[SPACE]';
  label('#ability',type<2?'ALWAYS FAST':(type===2?'BOOST ':'PHASE ')+(r.p.active?'ACTIVE':r.p.cool?Math.ceil(r.p.cool)+'s':key));

@@ -6,8 +6,8 @@ const featureGroups={
  Stage:[['stage','Random stage every try',[['random','ON'],['fixed','OFF']]],['arenaColors','Many colours in the arena'],['arenaGlow','Light strips on the walls'],['pixelSky','Pixel background'],['fog','Crystal fog'],['astronauts','Astronauts']],
  Elements:[],
  Characters:[['pickPower','Choose the ability'],['heroDetail','Detailed characters'],['heroCute','Cute characters'],['heroLight','Light around the runner'],['foeDetail','Detailed guardians'],['foeCute','Cute guardians'],['foeLight','Bright edge on guardians'],['aura','Red guardian light']],
- Feel:[['popWave','Wave of light on pickup'],['popBits','Pop and sparkles'],['ribbon','Ribbon behind the runner'],['bounce','Bouncy running'],['softCamera','Gliding camera']],
- Game:[['guards','Guardians',[2,3,4,5].map(n=>[n,String(n)])],['maze','Maze',[['daily','DAILY'],['random','RANDOM']]],['motion','Movement',[['first','FIRST'],['second','VERSION 2']]],['shake','Camera shake'],['vibration','Vibration']],
+ Feel:[['coins','Coins on the corners'],['floorGlow','Floor lights up behind you'],['popWave','Wave of light on pickup'],['popBits','Pop and sparkles'],['ribbon','Ribbon behind the runner'],['bounce','Bouncy running'],['softCamera','Gliding camera']],
+ Game:[['guards','Guardians',[2,3,4,5].map(n=>[n,String(n)])],['maze','Maze',[['daily','DAILY'],['random','RANDOM']]],['mapStyle','Kind of map',[['mix','MIX'],...Object.entries(mapNames)]],['motion','Movement',[['first','FIRST'],['second','VERSION 2']]],['shake','Camera shake'],['vibration','Vibration']],
  Map:[['map','Style',mapStyles],['mapEnemies','Show enemies'],['mapCrystals','Show crystals'],['mapRotate','Rotate with runner'],['mapLook','Map look',[['pixel','PIXEL'],['smooth','SMOOTH']]]],
  System:[['fov','Field of view',[['normal','NORMAL'],['wide','WIDE'],['ultra','ULTRA']]],['quality','Graphics',[['high','HIGH'],['low','LOW']]],['music','Music'],['sfx','Sound effects']]
 };

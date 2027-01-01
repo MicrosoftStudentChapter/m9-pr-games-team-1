@@ -6,7 +6,8 @@ const settingDefaults={
  mapRotate:true,     // turn the radar with the runner
  mapLook:'pixel',    // 'pixel' (square pixels) or 'smooth'
  motion:'first',     // 'first' (version 1 movement and camera) or 'second' (version 2)
- maze:'daily',       // 'daily' (same maze all day) or 'random'
+ maze:'random',      // 'random' (a new map for every try) or 'daily' (the same maps all day for everybody)
+ mapStyle:'mix',     // kind of map, see maps in js/maze.js, or 'mix'
  guards:4,           // how many guardians, 2 to 5. counts from the next round
  vibration:true,     // controller vibration
  aura:true,          // red light around guardians
@@ -31,6 +32,8 @@ const settingDefaults={
  heroLight:true,     // light around the runner, so it stands out
  foeLight:true,      // bright edge on the guardians
  pickPower:true,     // choose the ability on its own page, off = every runner has its own
+ coins:true,         // a coin on every corner
+ floorGlow:true,     // the floor lights up in the runner's colour where it has been
  popWave:true,       // a wave of light runs over the floor when a crystal is collected
  popBits:true,       // soft pop with sparkles for every pickup
  ribbon:true,        // ribbon of light behind the runner
@@ -42,6 +45,8 @@ const settingDefaults={
 const settings={...settingDefaults,...read('settings',{})};
 // settings from before there were vibes: start with the new look
 if(!('vibe' in read('settings',{}))){settings.sky=settings.arena='auto'}
+// version 7 starts with a new map for every try
+if(!('mapStyle' in read('settings',{})))settings.maze='random';
 // drop old settings we no longer have
 for(const k in settings)if(!(k in settingDefaults))delete settings[k];
 const settingListeners=[];

@@ -76,6 +76,18 @@ function collect(r){
   if(r.taken===9){r.score+=Math.ceil(60-r.time)*10;finish(true)}
  }
 }
+// Coins are extra points: no multiplier, and a round is won without them.
+const coinPoints=10;
+function takeCoins(r){
+ if(!setting('coins'))return;
+ const n=id(Math.round(r.p.x),Math.round(r.p.y));
+ if(!r.coins.has(n)||distance(r.p,actor(n,0))>.45)return;
+ r.coins.delete(n);r.coinsGot++;r.score+=coinPoints;r.coinAt=[n,r.time];fx('coin')
+}
+// the tiles the runner has been on, with the time of the last visit
+function lightFloor(r){
+ const n=id(Math.round(r.p.x),Math.round(r.p.y));if(paths.has(n))r.lit.set(n,r.time)
+}
 function collision(r){
  const dist=Math.min(...r.foes.map(e=>distance(r.p,e)));
  r.near=dist<2.8;r.warn-=r.dt;r.danger=0;
@@ -109,10 +121,10 @@ function play(r,dt){
  r.time+=dt;
  if(r.time>=60-1e-9){r.time=60;finish(false);return}
  r.shake=Math.max(0,r.shake-dt);r.beat=Math.max(0,r.beat-dt*3.5);cooldown(r,dt);
- advanceFlights(r,dt);runPlayer(r.p,dt);wearShield(r.p,dt);
+ advanceFlights(r,dt);runPlayer(r.p,dt);wearShield(r.p,dt);lightFloor(r);
  if(r.p.moving){r.stride=(r.stride||0)-dt;if(r.stride<=0){fx('step');r.stride+=stepGap}}else r.stride=0;
  for(const e of r.foes)advanceEnemy(e,r,dt);
- collision(r);if(live()&&!r.over){passes(r);takeShield(r);collect(r)}
+ collision(r);if(live()&&!r.over){passes(r);takeCoins(r);takeShield(r);collect(r)}
  remember(r,r.caught)
 }
 const hitPause=.4,replaySeconds=2;
