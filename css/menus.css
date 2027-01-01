@@ -235,5 +235,6 @@ main>.hint.for-stall{right:auto;left:68vw;transform:translateX(-50%);width:max-c
 @media(max-width:740px) and (orientation:portrait){main>.hint.for-stall{left:50%;font-size:6vw}}
 .result .extras{font-size:clamp(13px,2.2svh,20px);color:#ffe08a}
 .extras{display:flex;flex-wrap:wrap;justify-content:center;gap:.2em 1.6em}.extras span{white-space:nowrap}
-@media(max-width:740px) and (orientation:portrait){.row[data-k=mapStyle]{flex-wrap:wrap;gap:3px;padding-block:5px}dialog .row[data-k=mapStyle] .opts{display:flex;flex:1 1 100%;min-width:0;white-space:normal;flex-wrap:wrap;gap:2px}.extras{flex-direction:column;align-items:center}}
+@media(max-width:740px) and (orientation:portrait){.row:is([data-k=mapStyle],[data-k=guards]){flex-wrap:wrap;gap:3px;padding-block:5px}dialog .row:is([data-k=mapStyle],[data-k=guards]) .opts{display:flex;flex:1 1 100%;min-width:0;white-space:normal;flex-wrap:wrap;gap:2px}.extras{flex-direction:column;align-items:center}}
 @media(max-width:740px) and (orientation:portrait){#level,#ability{font-size:clamp(9px,2.75vw,13px);letter-spacing:.02em;padding:6px 8px}footer{gap:8px}.result .rank{font-size:clamp(12px,3.6vw,18px)}}
+@media(max-width:380px) and (orientation:portrait){.row[data-k=difficulty]{flex-wrap:wrap;gap:3px;padding-block:5px}dialog .row[data-k=difficulty] .opts{display:flex;flex:1 1 100%;min-width:0;gap:2px}}
