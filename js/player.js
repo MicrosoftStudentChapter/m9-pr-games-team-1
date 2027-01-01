@@ -1,11 +1,22 @@
+// who runs: name, animal, colour and the ability that is offered first. The ability is chosen on its own page.
 const heroes=[
- ['Classic','Balanced movement','#ffda37',5.6],
- ['Cyber','Faster movement','#39f8ff',6.5],
- ['Glitch','Burst of speed','#ff529b',5.9],
- ['Shadow','Phase past guardians','#b088ff',5.9]
+ ['Classic','Cat','#ffda37',1],
+ ['Cyber','Cat','#39f8ff',1],
+ ['Glitch','Dog','#ff529b',2],
+ ['Shadow','Panda','#b088ff',3],
+ ['Blaze','Lion','#ffb02e',1],
+ ['Volt','Wolf','#a4ff3d',2]
 ];
 // playable runners (index in heroes)
-const roster=[1,2,3];
+const roster=[1,2,3,4,5];
+// abilities: name, what it does, speed in tiles per second, colour. p.type is the index
+const powers=[
+ ['None','Normal speed',5.6,'#ffda37'],
+ ['Swift','Always faster, nothing to press',6.5,'#4cf4ff'],
+ ['Boost','A burst of speed for 2 seconds, ready again after 9',5.9,'#ff8a3d'],
+ ['Phase','Run right through guardians for 2 seconds, ready again after 12',5.9,'#b98bff']
+];
+const abilities=[1,2,3];
 const corner=.36; // second motion only: how early or late a turn may be, in tiles
 // 0 right, 1 down, 2 left, 3 up in the maze. One turn is remembered until the next opening.
 // Safe to repeat every frame.
@@ -46,7 +57,7 @@ function tryCorner(p){
 function runPlayer(p,dt){
  for(const k of ['active','cool','flash'])p[k]=Math.max(0,p[k]-dt);
  p.bump=Math.max(0,p.bump-dt*4);p.sinceTurn+=dt;
- let step=dt*heroes[p.type][3]*(p.type===2&&p.active?1.62:1);
+ let step=dt*powers[p.type][2]*(p.type===2&&p.active?1.62:1);
  const less=v=>Math.sign(v)*Math.max(0,Math.abs(v)-step);
  p.ox=less(p.ox||0);p.oy=less(p.oy||0);
  if(setting('motion')==='second')tryCorner(p);

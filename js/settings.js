@@ -14,13 +14,34 @@ const settingDefaults={
  shake:true,         // camera shake
  astronauts:true,    // astronauts drifting around the station
  decor:true,         // design elements on the map, see js3d/decor.js
- decorStyle:'auto',  // 'auto' (follows the runner), 'classic', 'cyber', 'glitch' or 'shadow'
+ decorTidy:true,     // elements stand in calm even rows, off = scattered as in version 5
+ decorStyle:'auto',  // 'auto' (follows the arena), 'classic', 'cyber', 'glitch', 'shadow' or 'random'
  decorGates:true,decorPillars:true,decorRocks:true,decorLanterns:true,decorBanners:true,decorCrystals:true,decorPlants:true,decorDepth:true,decorEffects:true,
+ vibe:'sunny',       // mood of the whole game, see vibes in js/stage.js, or 'random'
+ stage:'fixed',      // 'fixed' or 'random': a new background with its own arena for every try
+ sky:'auto',         // background: 'auto' (from the vibe), 'random' or an id from js/stage.js
+ pixelSky:true,      // backgrounds in big pixels, off = smooth
+ arena:'auto',       // colours of the maze: 'auto' (fits the background), 'runner', 'random' or an id from assets/arenas.js
+ arenaColors:true,   // many colours on walls and floor, off = one colour
+ arenaGlow:true,     // light strips on the walls
+ heroDetail:true,    // detailed runners, off = the simple ones from version 5
+ foeDetail:true,     // detailed guardians, off = the simple ones
+ heroCute:true,      // softer, rounder, friendlier runners
+ foeCute:true,       // the same for the guardians
+ heroLight:true,     // light around the runner, so it stands out
+ foeLight:true,      // bright edge on the guardians
+ pickPower:true,     // choose the ability on its own page, off = every runner has its own
+ popWave:true,       // a wave of light runs over the floor when a crystal is collected
+ popBits:true,       // soft pop with sparkles for every pickup
+ ribbon:true,        // ribbon of light behind the runner
+ bounce:true,        // bouncy running, landing and turning
+ softCamera:true,    // the camera glides and leans into turns
  quality:'high',     // 'high' or 'low'
- sky:'saturn',       // background, see skies in js3d/world.js
  fov:'wide'          // 'normal', 'wide' or 'ultra'
 };
 const settings={...settingDefaults,...read('settings',{})};
+// settings from before there were vibes: start with the new look
+if(!('vibe' in read('settings',{}))){settings.sky=settings.arena='auto'}
 // drop old settings we no longer have
 for(const k in settings)if(!(k in settingDefaults))delete settings[k];
 const settingListeners=[];

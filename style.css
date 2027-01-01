@@ -79,4 +79,6 @@ h1,h2{text-shadow:0 4px #3b2478,0 0 14px #05041a;color:#f4f0ff}
 body[data-runner="1"]{--ice:#4cf4ff}
 body[data-runner="2"]{--ice:#ff7ac0}
 body[data-runner="3"]{--ice:#c4a6ff}
+body[data-runner="4"]{--ice:#ffc04d}
+body[data-runner="5"]{--ice:#b6ff5c}
 #count{color:var(--ice)}

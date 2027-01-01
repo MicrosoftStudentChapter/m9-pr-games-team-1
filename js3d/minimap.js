@@ -1,7 +1,7 @@
 // mini map, smooth look. maze and rim are painted once, then only moved and turned. the pixel look is at the end
 const mapEl=$('#map'),mapPen=mapEl.getContext('2d'),mazeLayer=document.createElement('canvas'),rimLayer=document.createElement('canvas');
 const radarTiles=5.5; // radar radius in tiles
-let mapMode,mapRound,mapStale=true,pix=null; // pix: the small picture of the pixel look
+let mapMode,mapArena,mapRound,mapStale=true,pix=null; // pix: the small picture of the pixel look
 const blend=(a,b,k)=>'rgb('+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-k)+parseInt(b.slice(i,i+2),16)*k))+')';
 const mapInner=()=>mapEl.width/2*.88,mapBorder=()=>mapEl.width*.022;
 
@@ -18,8 +18,8 @@ function fitMap(){
  // resize clears the canvas
  if(round)drawMap(round,last)
 }
-function paintMaze(type,u){
- const th=themes[type],g=mazeLayer.getContext('2d');
+function paintMaze(u){
+ const th=arenaNow(),g=mazeLayer.getContext('2d');
  mazeLayer.width=Math.ceil(W*u);mazeLayer.height=Math.ceil(H*u);
  g.fillStyle=blend(th.bg,'#000000',.25);g.fillRect(0,0,W*u,H*u);
  g.beginPath();
@@ -32,8 +32,8 @@ function paintMaze(type,u){
  g.lineWidth=u*.86;g.strokeStyle=th.top;g.stroke();
  g.lineWidth=u*.62;g.strokeStyle=blend(th.bg,th.top,.42);g.stroke()
 }
-function paintRim(type){
- const th=themes[type],w=mapEl.width,h=mapEl.height,g=rimLayer.getContext('2d');
+function paintRim(){
+ const th=arenaNow(),w=mapEl.width,h=mapEl.height,g=rimLayer.getContext('2d');
  rimLayer.width=w;rimLayer.height=h;
  const metal=g.createLinearGradient(0,0,w*.6,h);
  metal.addColorStop(0,'#f4f6ff');metal.addColorStop(.3,'#8d93b4');metal.addColorStop(.5,'#d5d9ee');metal.addColorStop(.75,'#565b7c');metal.addColorStop(1,'#a9aeca');
@@ -76,9 +76,9 @@ function itemBlip(n,color,shield,t){
 function drawMap(r,t){
  if(mapMode==='off'||!mapEl.width)return;
  if(pix)return drawPixels(r,t);
- const g=mapPen,v=view,w=mapEl.width,h=mapEl.height,full=mapMode==='full',type=r.p.type;
+ const g=mapPen,v=view,w=mapEl.width,h=mapEl.height,full=mapMode==='full';
  const R=mapInner(),edge=full?mapBorder():0,u=full?(w-edge*2)/W:R/radarTiles;
- if(mapStale||mapRound!==r){mapStale=false;mapRound=r;paintMaze(type,u);paintRim(type)}
+ if(mapStale||mapRound!==r||mapArena!==arenaNow()){mapStale=false;mapRound=r;mapArena=arenaNow();paintMaze(u);paintRim()}
  // yaw Math.PI looks north, so nothing to turn there
  const turn=!full&&setting('mapRotate')!==false?yaw-Math.PI:0,cos=v.cos=Math.cos(turn),sin=v.sin=Math.sin(turn);
  const cx=v.cx=w/2,cy=v.cy=h/2,px=v.px=full?W/2:r.p.x+.5,py=v.py=full?H/2:r.p.y+.5,s=v.s=full?u*.62:R*.095;
@@ -142,8 +142,8 @@ function fitPixels(){
  mapStale=true;if(round)drawMap(round,last)
 }
 const speck=(x,y,n)=>{const v=Math.sin(x*12.9+y*78.2+n*3.7)*437.58;return v-Math.floor(v)};
-function paintPixels(type){
- const th=themes[type],{w,h,u,full,rim,inside}=pix,mw=W*u,mh=H*u,maze=pix.maze=new Uint32Array(mw*mh);
+function paintPixels(){
+ const th=arenaNow(),{w,h,u,full,rim,inside}=pix,mw=W*u,mh=H*u,maze=pix.maze=new Uint32Array(mw*mh);
  const road=[.5,.56,.62].map(k=>mixInk(th.bg,th.top,k)),edge=mixInk(th.top,'#ffffff',.25),block=[.02,.1,.18].map(k=>mixInk(th.wall,'#000000',.45-k)),lip=mixInk(th.wall,'#ffffff',.12),low=mixInk(th.wall,'#000000',.72);
  for(let y=0;y<mh;y++)for(let x=0;x<mw;x++){
   const cx=x/u|0,cy=y/u|0,ix=x%u,iy=y%u,free=paths.has(id(cx,cy)),k=speck(x>>1,y>>1,1)*3|0;
@@ -172,6 +172,8 @@ const icons={
  cat:['oo.....oo','oco...oco','occooocco','occccccco','ocwcccwco','ockccckco','occcpccco','.occccco.','..ooooo..'],
  dog:['.ooooooo.','oocccccoo','odcccccdo','odwcccwdo','odkccckdo','odcwwwcdo','oocwkwcoo','.oocwcoo.','...ooo...'],
  panda:['.oo...oo.','okkoookko','okwwwwwko','.owwwwwo.','owkkwkkwo','owkwwwkwo','owwwkwwwo','.owwwwwo.','..ooooo..'],
+ lion:['.ooooooo.','oddoooddo','oddcccddo','odcccccdo','odkccckdo','odcwkwcdo','oddwwwddo','.oddpddo.','..ooooo..'],
+ wolf:['oo.....oo','oko...oko','occo.occo','occccccco','ockccckco','occwwwcco','owwwkwwwo','.owwwwwo.','..ooooo..'],
  meteor:['.ooooo.','occcdco','ocwcwco','ocwcwco','occccco','odccdco','.ooooo.'],
  bug:['oo...oo','.ococo.','occccco','owwcwwo','ocdcdco','occccco','o.o.o.o'],
  octo:['.ooooo.','occccco','ocwwwco','ocwkwco','occccco','ocococo','o.o.o.o'],
@@ -202,11 +204,11 @@ function arrow(x,y,a,size,color,border){
   if(line)out[py*w+px]=fill?color:border
  }
 }
-const foeInks=['#ff8a3d','#5b8bff','#f06cff','#6bea62','#ffe14d'],foeIcons=['meteor','bug','octo','slime','ufo'],heroIcons={1:'cat',2:'dog',3:'panda'};
+const foeInks=['#ff8a3d','#5b8bff','#f06cff','#6bea62','#ffe14d'],foeIcons=['meteor','bug','octo','slime','ufo'],heroIcons={1:'cat',2:'dog',3:'panda',4:'lion',5:'wolf'};
 const turnSteps=32; // the map turns in small steps, that flickers less than every angle
 function drawPixels(r,t){
- const {w,h,u,full,image,out,rim,inside,R}=pix,type=r.p.type,white=ink('#ffffff'),black=ink('#07060f'),red=ink('#ff2038');
- if(mapStale||mapRound!==r){mapStale=false;mapRound=r;paintPixels(type)}
+ const {w,h,u,full,image,out,rim,inside,R}=pix,type=r.p.hero,white=ink('#ffffff'),black=ink('#07060f'),red=ink('#ff2038');
+ if(mapStale||mapRound!==r||mapArena!==arenaNow()){mapStale=false;mapRound=r;mapArena=arenaNow();paintPixels()}
  const real=!full&&setting('mapRotate')!==false?yaw-Math.PI:0,turn=Math.round(real/6.283185*turnSteps)*6.283185/turnSteps;
  const flat=v=>Math.abs(v)<1e-3?0:Math.abs(Math.abs(v)-1)<1e-3?Math.sign(v):v,cos=flat(Math.cos(turn)),sin=flat(Math.sin(turn));
  const cx=w/2,cy=h/2,px=full?W*u/2:Math.round((r.p.x+.5)*u),py=full?H*u/2:Math.round((r.p.y+.5)*u),mw=W*u,mh=H*u,maze=pix.maze,space=[ink('#05040f'),ink('#1c1b3a')];

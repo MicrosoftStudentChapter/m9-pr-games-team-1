@@ -39,7 +39,7 @@ function menu(){
  if(round)cut();
  if(state==='DEMO')stopDemo();
  clearVisitor();state='MENU';round=null;level=1;guest={};
- page('<canvas class="mascot" width="300" height="160"></canvas><canvas class="logo" aria-label="Pixel Panic" width="400" height="192"></canvas><div class="edition">&#9670; &nbsp;SPACE RUNNERS&nbsp; &#9670;</div><div class="tag">9 CRYSTALS. 60 SECONDS. ZERO MERCY.</div><div class="big">'+primary('PLAY','play')+'<button class="primary alt" data-do="info">INFO</button></div>'+featureRow(mazeChoice)+'<div class="more">'+link('Features','features')+link('Scores','best')+link('Admin','admin')+'</div>',false,'home');
+ page('<canvas class="mascot" width="300" height="160"></canvas><canvas class="logo" aria-label="Pixel Panic" width="400" height="192"></canvas><div class="edition">&#9670; &nbsp;SPACE RUNNERS&nbsp; &#9670;</div><div class="tag">9 CRYSTALS. 60 SECONDS. ZERO MERCY.</div><div class="big">'+primary('PLAY','play')+'<button class="primary alt" data-do="info">INFO</button></div>'+featureRow(mazeChoice)+'<div class="more">'+link('Features','features')+link('Vibe','vibes')+link('Scores','best')+link('Admin','admin')+'</div>',false,'home');
  logo($('.logo'));showFeatures()
 }
 function info(){
@@ -49,27 +49,43 @@ function info(){
  page('<div class="cols"><div><h2>THE GAME</h2>'+rules+'</div><div><h2>HOW TO PLAY</h2>'+hint('help')+'</div></div>'+(event?'<div class="event">'+event+'</div>':'')+primary('BACK','menu'),false,'info');
  screenEl.firstChild.className='info';$('#best').hidden=true
 }
-const animalNames=['','Cat','Dog','Panda'];
+const steps=n=>'<ol class="steps">'+['CHARACTER','ABILITY','PLAY'].filter((v,i)=>i!==1||setting('pickPower')).map((v,i)=>'<li'+(i===n?' class="on"':'')+'>'+v+'</li>').join('')+'</ol>';
+const card=(kind,i,color,picture,name,text)=>'<button data-do="'+kind+'" data-i="'+i+'" class="card '+(kind==='pick'?'who':kind)+'" style="--c:'+color+'">'+picture+name+'<small>'+text+'</small></button>';
+// first page: who runs
 function select(){
  state='CHARACTER_SELECTION';
- const size=typeof heroPortrait==='function'?320:200;
- page('<h1>CHOOSE YOUR RUNNER</h1><div class="grid">'+roster.map(i=>[i,...heroes[i]]).map(([i,name,info,color])=>'<button data-do="pick" data-i="'+i+'" class="card" style="--c:'+color+'"><canvas width="'+size+'" height="'+size+'"></canvas>'+name+'<small><b>'+animalNames[i]+'</b> '+info+'</small></button>').join('')+'</div>'+hint('keys')+primary('START','begin')+link('← Back','menu'),false,'runner');pick(choice);navFocus()
+ page(steps(0)+'<h1>CHOOSE YOUR CHARACTER</h1><div class="grid five">'+roster.map(i=>card('pick',i,heroes[i][2],'<canvas width="320" height="320"></canvas>',heroes[i][0],'<b>'+heroes[i][1]+'</b>'+(setting('pickPower')?'':' '+powers[heroes[i][3]][0]))).join('')+'</div>'+primary(setting('pickPower')?'CONTINUE':'START','next')+link('← Back','menu'),false,'runner');pick(choice);navFocus()
 }
+// second page: what the runner can do
+const powerArt=['','<path d="M4 6L11 12L4 18M12 6L19 12L12 18"/>','<path d="M13 2L5 13H11L9 22L19 10H12Z"/>','<path d="M5 21V10Q5 3 12 3Q19 3 19 10V21L15.5 18L12 21L8.5 18Z"/><path d="M9.5 10V12M14.5 10V12"/>'];
+function abilityPage(){
+ state='ABILITY_SELECTION';
+ page(steps(1)+'<h1>CHOOSE YOUR ABILITY</h1><div class="grid abilities">'+abilities.map(i=>card('power',i,powers[i][3],'<svg viewBox="0 0 24 24">'+powerArt[i]+'</svg>',powers[i][0],powers[i][1])).join('')+'</div>'+hint('keys')+primary('START','next')+link('← Back','runners'),false,'runner');pickPower(power);navFocus()
+}
+const mark=(kind,i)=>document.querySelectorAll('.card[data-do='+kind+']').forEach(c=>{const on=Number(c.dataset.i)===i;c.classList.toggle('selected',on);c.setAttribute('aria-pressed',on)});
 function pick(i){
- choice=i;document.querySelectorAll('.card').forEach(c=>{const on=Number(c.dataset.i)===i;c.classList.toggle('selected',on);c.setAttribute('aria-pressed',on)})
+ // every runner offers its own ability first
+ if(i!==choice)power=heroes[i][3];
+ choice=i;mark('pick',i)
+}
+function pickPower(i){power=i;mark('power',i)}
+function nextPage(){
+ if(state==='CHARACTER_SELECTION'&&setting('pickPower'))return abilityPage();
+ if(!setting('pickPower'))power=heroes[choice][3];
+ begin()
 }
 function begin(){
- cut();pushed=null;
+ cut();pushed=null;rollStage();
  // same round again is one more try, a win or the menu starts from 1
  const tries=round?.level===level?round.tries+1:1;
- round=fresh(choice);round.tries=tries;state='READY_COUNTDOWN';page('',true);fx('count')
+ round=fresh(power,undefined,choice);round.tries=tries;state='READY_COUNTDOWN';page('',true);fx('count')
 }
 // after a lost game: a new player starts at round 1, the same one tries again
 function again(){askVisitor(()=>{level=1;round=null;guest={};select()},begin)}
 function popup(title,content,kind=''){
  dialog.className=kind;dialog.innerHTML='<h2>'+title+'</h2>'+content;if(!dialog.open)dialog.showModal();navFocus();dialog.scrollTop=0
 }
-const rules='<p>Collect <strong>9 crystals</strong> in 60 seconds. One is out at a time, and each one thickens the fog.</p><p>The runner stops at walls, every corner needs a press. The guardians hunt you. <strong>One shield</strong> per round lasts 10 seconds and blocks one hit.</p><p>Quick crystals and slipping right past a guardian raise your <strong>multiplier</strong> up to ×5.</p><p>Your astronaut: the <strong>cat</strong> is always fast, the <strong>dog</strong> can boost, the <strong>panda</strong> can phase past guardians.</p>';
+const rules='<p>Collect <strong>9 crystals</strong> in 60 seconds. One is out at a time, and each one thickens the fog.</p><p>The runner stops at walls, every corner needs a press. The guardians hunt you. <strong>One shield</strong> per round lasts 10 seconds and blocks one hit.</p><p>Quick crystals and slipping right past a guardian raise your <strong>multiplier</strong> up to ×5.</p><p>Choose one of five animals and one ability: <strong>Swift</strong> is always fast, <strong>Boost</strong> is a burst of speed, <strong>Phase</strong> runs right through guardians.</p>';
 function help(){popup('HOW TO PLAY',rules+hint('help')+primary('GOT IT','close'),'guide')}
 let before;
 function pause(){
@@ -85,7 +101,7 @@ function audioIcon(){
  $('#sound').innerHTML='<svg viewBox="0 0 24 24"><path d="M3 9H7L12 5V19L7 15H3Z '+(music||sfx?'M15 8Q19 12 15 16M18 5Q25 12 18 19':'M16 9L22 15M16 15L22 9')+'"/></svg>'
 }
 function audioSettings(){
- pause();popup('SOUND',featureGroups.Sound.map(featureRow).join('')+primary('DONE','close')+hint('features'));showFeatures()
+ pause();popup('SOUND',soundRows.map(featureRow).join('')+primary('DONE','close')+hint('features'));showFeatures()
 }
 function board(){
  popup('TOP FIVE',scores.length?'<ol class="board">'+boardRows()+'</ol>':'<p>Play a round to set a score.</p>');
@@ -161,7 +177,7 @@ function extras(r){
  $('#beat').style.opacity=state!=='PLAYING'?0:calm.matches?(r.danger||0)*.6:Math.min(1,(r.beat||0)+(r.danger||0)*.3);
  document.body.classList.toggle('replay',inReplay())
 }
-const actions={admin:()=>openAdmin(),play:()=>askVisitor(select),info,menu,pick,begin,again,skies:skyPage,skyuse:useSky,skyback:()=>features(true),decors:decorPage,decorback:()=>features('decor'),drop:(_,b)=>openDrop(b),style:(_,b)=>useStyle(b.dataset.v),
+const actions={power:pickPower,next:nextPage,runners:()=>select(),tab:(_,b)=>openTab(b.dataset.tab),arenas:()=>stagePage('arena'),vibes:()=>stagePage('vibe'),shuffle(){shuffleStage();showFeatures();toast(skyNow().name+' · '+arenaNow().name)},admin:()=>openAdmin(),play:()=>askVisitor(select),info,menu,pick,begin,again,skies:()=>stagePage('sky'),skyuse:useSky,skyback:stageBack,drop:(_,b)=>openDrop(b),style:(_,b)=>useStyle(b.dataset.v),
  // a second press lands on APPLY
  sky(_,b){markSky(b);if(!document.body.classList.contains('pointer'))dialog.querySelector('.primary').focus({preventScroll:true})},
  features:()=>features(),help,pause,resume,close:closeBox,sound:audioSettings,best:board,

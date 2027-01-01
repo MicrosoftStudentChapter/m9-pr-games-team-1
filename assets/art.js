@@ -30,7 +30,6 @@ const themes=[
  {sky:['#17041f','#4a0b4f','#8a1f68'],neb:'#ff529b',planet:['#ff8fd0','#a12890'],floor:'#4a2352',wall:'#8a3d7e',top:'#ff6fc0',bg:'#1c0722'},
  {sky:['#030208','#130a2b','#271552'],neb:'#7b4fd8',planet:['#a98cff','#3d2582'],floor:'#241d40',wall:'#46376e',top:'#b088ff',bg:'#0a0716'}
 ];
-const themeIndex=()=>round?round.p.type:choice;
 
 // The nine crystals: o outline, w white, l light, m mid, d dark.
 const shapes={

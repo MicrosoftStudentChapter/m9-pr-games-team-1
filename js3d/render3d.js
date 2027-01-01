@@ -38,7 +38,9 @@ const scenery=[];
 const spillData=new Uint8Array(W*H*8),spill=new THREE.DataTexture(spillData,W,H*2);
 const shared={
  spill:{value:spill},foes:{value:[0,1,2,3,4].map(()=>new THREE.Vector3())},aura:{value:0},
- clock:{value:0},high:{value:1},thick:{value:0},mist:{value:new THREE.Vector2(10,36)},focus:{value:new THREE.Vector2(12,8)},peek:{value:0}
+ lampOn:{value:.8},day:{value:0},shade:{value:new THREE.Color()},clock:{value:0},high:{value:1},thick:{value:0},mist:{value:new THREE.Vector2(10,36)},focus:{value:new THREE.Vector2(12,8)},peek:{value:0},
+ // the waves of light of js3d/satisfy.js: x, y, radius, strength. waveOn: 0 none, 1 light only, 2 the walls rise a little too
+ wave:{value:[new THREE.Vector4(),new THREE.Vector4()]},waveTint:{value:[new THREE.Color(),new THREE.Color()]},waveOn:{value:0}
 };
 const reachTiles=7.5,cost=new Float32Array(W*H),queue=new Int16Array(W*H*2);
 function flood(e,channel){
@@ -66,7 +68,15 @@ function castAura(r,t){
 // shared shader patch: red light, wall shading, fog
 // kind: 'tile' for the maze, 'sky' for things outside the station, 'clear' for pickups (little fog), 'cut' for the wall strips, '' for the rest.
 const vertexTop=`#include <common>
-varying vec3 vW,vN;varying float vEmit;attribute float emit;`;
+uniform vec4 wave[2];uniform float waveOn;
+varying vec3 vW,vN;varying float vEmit;attribute float emit;
+#ifdef TILE
+attribute vec3 ink,strip;attribute float cell;varying vec3 vInk,vStrip;
+#endif`;
+const vertexLift=`#include <begin_vertex>
+#if defined(USE_INSTANCING)&&(defined(TILE)||defined(STRIP))
+if(waveOn>1.){vec4 m=instanceMatrix*vec4(transformed,1.);if(m.y>.5)for(int i=0;i<2;i++){float d=(distance(instanceMatrix[3].xz,wave[i].xy)-wave[i].z)*1.1;transformed.y+=.11*wave[i].w*exp(-d*d)/length(instanceMatrix[1].xyz);}}
+#endif`;
 const vertexEnd=`#include <fog_vertex>
 {vec4 a=vec4(transformed,1.);vec3 b=objectNormal;
 #ifdef USE_INSTANCING
@@ -75,7 +85,10 @@ a=instanceMatrix*a;b=mat3(instanceMatrix)*b;
 vW=(modelMatrix*a).xyz;vN=normalize(mat3(modelMatrix)*b);vEmit=emit;}`;
 const pieceTop=`#include <common>
 varying vec3 vW,vN;varying float vEmit;
-uniform sampler2D spill;uniform vec3 foes[5];uniform float aura,clock,high,thick;uniform vec2 mist,focus;uniform float peek;`;
+uniform sampler2D spill;uniform vec3 foes[5];uniform vec3 shade;uniform float aura,clock,high,thick,lampOn,day;uniform vec2 mist,focus;uniform float peek;uniform vec4 wave[2];uniform vec3 waveTint[2];uniform float waveOn;
+#ifdef TILE
+uniform sampler2D mask;varying vec3 vInk,vStrip;
+#endif`;
 // walls between the camera and the runner dissolve, so the runner is never hidden
 const pieceCut=`
 #if defined(TILE)||defined(CUT)
@@ -114,11 +127,20 @@ if(aura>0.)for(int i=0;i<5;i++){
 vec3 torch=vec3(1.,.012,.02)*heat+vec3(.7,.03,.02)*core;
 #ifdef TILE
 // dark corners
-if(vN.y>.5&&vW.y<.3)outgoingLight*=mix(.42,1.,smoothstep(.45,.95,open));
-else if(vN.y<.5)outgoingLight*=mix(.45,1.,smoothstep(0.,.75,vW.y));
-else outgoingLight*=.5; // wall tops stay calm so the corridors stand out
+if(vN.y>.5&&vW.y<.3)outgoingLight*=mix(mix(vec3(.42),mix(shade,vec3(1.),.5),day),vec3(1.),smoothstep(.45,.95,open));
+else if(vN.y<.5)outgoingLight*=mix(mix(vec3(.45),mix(shade,vec3(1.),.2),day),vec3(1.),smoothstep(0.,.75,vW.y));
+else outgoingLight=mix(vec3(dot(outgoingLight,vec3(.3,.5,.2))),outgoingLight,mix(.85,1.15,day))*mix(.42,.72,day); // wall tops stay calm so the corridors stand out
+// a bright arena: more light, and red light takes the other colours away instead of fading on the light floor
+outgoingLight*=mix(vec3(1.),vec3(1.,.15,.15),min(heat,1.)*day);
+#endif
+#ifdef STRIP
+outgoingLight=diffuseColor.rgb*mix(vec3(1.),diffuseColor.rgb,.5)*mix(.3+lampOn,.7+.4*lampOn,day); // without the light it is still a thin line
 #endif
 outgoingLight+=diffuseColor.rgb*vEmit;
+#if defined(TILE)||defined(CUT)
+// a wave of light runs by: clear front, soft tail
+if(waveOn>0.)for(int i=0;i<2;i++)if(wave[i].w>0.){float d=distance((floor(vW.xz*12.)+.5)/12.,wave[i].xy)-wave[i].z;outgoingLight=mix(outgoingLight,waveTint[i]*1.15+.5*step(abs(d),.16),wave[i].w*exp(-d*d*(d>0.?30.:.7)));}
+#endif
 outgoingLight+=torch*(.22+1.6*dot(diffuseColor.rgb,vec3(.34)));
 #include <opaque_fragment>`;
 const pieceFog=`
@@ -134,21 +156,24 @@ f*=.35;
 #endif
 gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,f);
 // red shows through fog
-gl_FragColor.rgb+=vec3(.75,.03,.03)*min(heat,1.2)*f*.6;
+gl_FragColor.rgb+=vec3(.75,.03,.03)*min(heat,1.2)*f*.6*(1.-day);
+gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.9,.16,.14),min(heat,1.)*f*.7*day);
 #endif`;
 function lit(options={},kind=''){
  const m=new THREE.MeshLambertMaterial(options);
  if(kind)m.defines={[kind.toUpperCase()]:''};
  m.onBeforeCompile=s=>{
   Object.assign(s.uniforms,shared);
-  s.vertexShader=s.vertexShader.replace('#include <common>',vertexTop).replace('#include <fog_vertex>',vertexEnd);
-  // one of 4 panels
-  if(kind==='tile'&&options.map)s.vertexShader=s.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
-vec2 cell=floor(fract(sin(vec2(dot(instanceMatrix[3].xz,vec2(12.9,78.2)),dot(instanceMatrix[3].xz,vec2(39.3,11.1))))*437.5)*2.);
-vMapUv=(uv*.98+.01+cell)*.5;
-#ifdef USE_EMISSIVEMAP
-vEmissiveMapUv=vMapUv;
-#endif`);
+  s.vertexShader=s.vertexShader.replace('#include <common>',vertexTop).replace('#include <begin_vertex>',vertexLift).replace('#include <fog_vertex>',vertexEnd);
+  if(kind==='tile'){
+   // cell is the drawing on the sheet. mask: red = second colour, green = colour of the light, blue = shines
+   s.uniforms.mask={value:tileMask};
+   s.vertexShader=s.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
+vMapUv=(uv*.99+.005+vec2(mod(cell,4.),7.-floor(cell/4.)))*vec2(.25,.125);vInk=ink;vStrip=strip;`);
+   s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>',`vec4 mark=texture2D(mask,vMapUv);
+diffuseColor.rgb*=1.6*mix(vColor,vInk,mark.r);diffuseColor.rgb=mix(diffuseColor.rgb,vStrip*.4,mark.g);`)
+    .replace('#include <emissivemap_fragment>','totalEmissiveRadiance=vStrip*mark.b*lampOn*1.3;')
+  }
   s.fragmentShader=s.fragmentShader.replace('#include <common>',pieceTop).replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>'+pieceCut).replace('#include <opaque_fragment>',pieceLight).replace('#include <fog_fragment>',pieceFog)
  };
  m.customProgramCacheKey=()=>kind+!!options.map;
@@ -232,128 +257,226 @@ function mesh(parent,geometry,material=solid,shadow=true){
  const m=new THREE.Mesh(geometry,material);m.castShadow=shadow;parent.add(m);return m
 }
 
-// 4 wall panels, 32px each
-const sheet=()=>{
- const c=document.createElement('canvas');c.width=c.height=64;const t=new THREE.CanvasTexture(c);
- t.magFilter=THREE.NearestFilter;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=renderer.capabilities.getMaxAnisotropy();return t
+// The maze is drawn from one sheet of 23 drawings, 64 pixels each, in grey. The colours come with every tile, see layMaze.
+// 0-5 walls: plate, vent, light bar, pipes, slanted stripe, inset. 6-9 wall tops: plate, two plates, grate, hatch.
+// 10-15 floors: plate, four plates, grate, crossing, lane left-right, lane up-down.
+// 16-22 the quiet ones of the calm arenas: wall, wall with a lamp, top, floor, lane left-right, lane up-down, crossing.
+const sheet=color=>{
+ const c=document.createElement('canvas');c.width=256;c.height=512;const t=new THREE.CanvasTexture(c);
+ t.magFilter=THREE.NearestFilter;t.anisotropy=renderer.capabilities.getMaxAnisotropy();if(color)t.colorSpace=THREE.SRGBColorSpace;return t
 };
-const wallMap=sheet(),wallGlow=sheet(),capMap=sheet(),floorMap=sheet(),floorGlow=sheet();
-const wallMat=lit({map:wallMap,emissiveMap:wallGlow,emissive:'#ffffff'},'tile'),capMat=lit({map:capMap},'tile'),floorMat=lit({map:floorMap,emissiveMap:floorGlow,emissive:'#ffffff'},'tile');
-const trimMat=lit({color:'#000000',emissive:'#ffffff'},'cut');
-function panels(map,glowMap,base,flecks,draw){
- const g=map.image.getContext('2d'),l=glowMap?.image.getContext('2d');
- g.fillStyle=base;g.fillRect(0,0,64,64);if(l){l.fillStyle='#000';l.fillRect(0,0,64,64)}
- for(let i=0;i<260;i++){g.fillStyle=sample(flecks);g.fillRect(Math.random()*63|0,Math.random()*63|0,1+Math.random()*2|0,1)}
- for(let k=0;k<4;k++){
-  const ox=k%2*32,oy=(k>>1)*32;
-  draw(k,(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(ox+x,oy+y,w,h)},(x,y,w,h,c)=>{l.fillStyle=c;l.fillRect(ox+x,oy+y,w,h)})
- }
- map.needsUpdate=true;if(glowMap)glowMap.needsUpdate=true
+const tileMap=sheet(true),tileMask=sheet(false);
+{
+ const g=tileMap.image.getContext('2d'),l=tileMask.image.getContext('2d'),hi='#ffffff66',lo='#0000006a',seam='#000000b0';
+ g.fillStyle='#cfcfcf';g.fillRect(0,0,256,512);l.fillStyle='#000';l.fillRect(0,0,256,512);
+ const draw=(k,f)=>{
+  const ox=k%4*64,oy=(k>>2)*64,on=(c,x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(ox+x,oy+y,w,h)};
+  const b=(...a)=>on(g,...a),m=(...a)=>on(l,...a);
+  // fine grain, always the same
+  if(k<16)for(let i=0;i<34;i++){const v=n=>{const q=Math.sin(k*91.7+i*12.9+n*78.2)*437.58;return q-Math.floor(q)};b(v(1)*60|0,v(2)*62|0,2+v(3)*4|0,1,v(4)<.5?'#ffffff1c':'#00000018')}
+  // bevelled plate: light from the top left, soft shade inside, screws in the corners
+  const plate=(x,y,w,h,screws)=>{
+   b(x,y,w,2,hi);b(x,y,2,h,hi);b(x,y+h-2,w,2,lo);b(x+w-2,y,2,h,lo);b(x+2,y+h-4,w-4,2,'#00000022');b(x+2,y+2,w-4,1,'#ffffff30');
+   if(screws)for(const i of [x+5,x+w-8])for(const j of [y+5,y+h-8]){b(i-1,j-1,5,5,'#00000040');b(i,j,3,3,'#ffffffa0');b(i+1,j+1,2,2,'#00000060')}
+  };
+  const hole=(x,y,w,h,dark='#00000090')=>{b(x,y,w,h,dark);b(x,y,w,2,seam);b(x,y+h-1,w,1,hi)};
+  f({b,m,plate,hole})
+ };
+ const wall=(k,f)=>draw(k,q=>{
+  const {b,m}=q;q.b(0,0,64,2,seam);f(q);b(0,0,1,64,seam);b(63,0,1,64,'#00000050');
+  b(0,54,64,10,'#00000070');b(0,54,64,2,seam);b(0,56,64,1,hi);for(let x=6;x<64;x+=13)b(x,59,7,2,'#00000060') // foot
+ });
+ wall(0,({b,m,plate})=>{plate(1,2,62,52,true);m(3,34,58,8,'#f00');b(3,33,58,1,seam);b(3,42,58,1,hi);b(14,12,36,2,lo);b(14,14,36,1,hi);b(14,19,22,2,lo);b(14,21,22,1,hi)});
+ wall(1,({b,m,plate,hole})=>{plate(1,2,62,52,true);m(9,11,46,34,'#f00');hole(12,14,40,28);for(let y=17;y<41;y+=6){b(13,y,38,3,'#a8a8a8');b(13,y,38,1,'#ffffff');b(13,y+3,38,1,seam)}});
+ wall(2,({b,m,plate})=>{plate(1,2,30,52);plate(32,2,31,52);b(8,18,48,16,'#1c1c1c');b(8,34,48,1,hi);m(12,22,40,8,'#0f0');m(12,22,40,8,'#0ff');m(13,23,38,2,'#0ff');b(30,22,4,8,'#1c1c1c');m(30,22,4,8,'#000');m(6,42,52,3,'#f00')});
+ wall(3,({b,m,plate})=>{plate(1,2,62,52);for(const y of [9,20]){b(1,y,62,7,'#e8e8e8');b(1,y,62,2,'#ffffff');b(1,y+5,62,2,lo);b(1,y+7,62,2,seam);m(1,y,62,7,'#f00')}for(const x of [12,46]){b(x,6,6,25,'#8c8c8c');b(x,6,1,25,hi);b(x+5,6,1,25,lo);m(x,6,6,25,'#000')}b(24,36,16,12,'#1c1c1c');m(27,39,10,6,'#0f8')});
+ wall(4,({b,m,plate})=>{plate(1,2,62,52);b(5,14,54,24,seam);for(let y=0;y<20;y++)for(let x=-24;x<54;x+=20){const a=Math.max(7,7+x+y),z=Math.min(57,17+x+y);b(7,16+y,0,1,seam);if(z>a)m(a,16+y,z-a,1,'#f00')}b(7,16,50,20,'#d8d8d8');b(7,16,50,1,'#ffffff');b(7,34,50,2,lo);b(10,44,18,2,lo);b(36,44,18,2,lo)});
+ wall(5,({b,m,plate,hole})=>{plate(1,2,62,52,true);b(12,9,40,38,seam);b(14,11,36,34,'#d4d4d4');m(14,11,36,34,'#f00');b(14,11,36,2,hi);b(14,11,2,34,hi);b(14,43,36,2,lo);b(48,11,2,34,lo);b(20,18,24,3,lo);b(20,24,24,3,lo);b(20,34,8,5,'#1c1c1c');m(21,35,6,3,'#0fa')});
+ const cap=(k,f)=>draw(k,q=>{q.b(0,0,64,1,seam);q.b(0,0,1,64,seam);f(q)});
+ cap(6,({b,m,plate})=>{plate(1,1,63,63);m(10,10,44,44,'#700');b(10,10,44,1,lo);b(10,10,1,44,lo);b(10,54,45,1,hi);b(54,10,1,45,hi)});
+ cap(7,({b,m,plate})=>{plate(1,1,63,31);plate(1,32,63,32);m(7,7,50,3,'#a00');m(7,54,50,3,'#a00');for(const y of [14,42]){b(24,y,16,8,'#00000038');b(24,y,16,1,lo);b(24,y+8,16,1,hi)}});
+ cap(8,({b,plate,hole})=>{plate(1,1,63,63,true);hole(14,14,36,36,'#000000a0');for(let y=18;y<48;y+=6){b(15,y,34,2,'#b8b8b8');b(15,y+2,34,1,seam)}});
+ cap(9,({b,m,plate})=>{plate(1,1,63,63,true);m(14,14,36,36,'#f00');b(14,14,36,2,seam);b(14,14,2,36,seam);b(14,49,36,1,hi);b(49,14,1,36,hi);b(20,20,24,24,'#a0a0a0');b(20,20,24,1,hi);b(27,27,10,10,'#1c1c1c');m(29,29,6,6,'#0f5')});
+ const floor=(k,f)=>draw(k,q=>{q.b(0,0,64,1,seam);q.b(0,0,1,64,seam);f(q)});
+ const soft=(b,x,y,w,h)=>{b(x,y,w,1,'#ffffff50');b(x,y,1,h,'#ffffff50');b(x,y+h-1,w,1,lo);b(x+w-1,y,1,h,lo)};
+ floor(10,({b})=>{soft(b,1,1,63,63);for(const i of [6,56])for(const j of [6,56]){b(i,j,3,3,'#00000050');b(i,j,2,2,'#ffffff70')}b(24,31,16,2,'#00000038')});
+ floor(11,({b,m})=>{for(const x of [1,33])for(const y of [1,33])soft(b,x,y,31,31);m(1,1,31,31,'#800');m(33,33,31,31,'#800')});
+ floor(12,({b})=>{soft(b,1,1,63,63);b(12,12,40,40,'#00000058');for(let y=15;y<50;y+=7)for(let x=15;x<50;x+=7){b(x,y,4,4,'#ffffff38');b(x,y+4,4,1,seam)}});
+ floor(13,({b,m})=>{soft(b,1,1,63,63);for(let y=-20;y<=20;y++){const w=20-Math.abs(y);m(32-w,32+y,w*2+1,1,'#f00');b(32-w,32+y,2,1,hi);b(30+w,32+y,2,1,lo)}b(28,28,8,8,'#303030');m(30,30,4,4,'#0f8')});
+ for(const k of [14,15])floor(k,({b,m})=>{const q=k===14?(x,y,w,h,c,f=b)=>f(x,y,w,h,c):(x,y,w,h,c,f=b)=>f(y,x,h,w,c);soft(b,1,1,63,63);for(const y of [9,51]){q(1,y,63,4,'#f00',m);q(1,y-1,63,1,'#00000050')}for(const x of [14,42])q(x,31,8,2,'#ffffff30')});
+ // calm: big pixels of 4, three soft tones, no screws and no grain
+ for(const k of [16,17])draw(k,({b,m})=>{
+  b(0,0,64,8,'#ffffff70');for(let x=0;x<64;x+=8)b(x,8,4,4,'#ffffff70');
+  b(0,48,64,16,'#00000016');for(let x=4;x<64;x+=8)b(x,44,4,4,'#00000016');b(0,60,64,4,'#00000020');b(0,8,2,52,'#00000014');
+  if(k===17){b(24,24,16,12,'#00000026');b(28,20,8,20,'#00000026');m(28,24,8,12,'#0fc')}
+ });
+ draw(18,({b})=>{b(0,0,64,64,'#ffffff20');b(0,0,64,1,'#00000012');b(0,0,1,64,'#00000012');for(const x of [8,52])for(const y of [8,52])b(x,y,4,4,'#0000000e')});
+ const ground=b=>{b(0,0,64,1,'#00000014');b(0,0,1,64,'#00000014')};
+ draw(19,({b})=>ground(b));
+ for(const k of [20,21])draw(k,({b,m})=>{const q=(x,y,w,h,c)=>{const a=k===20?[x,y,w,h]:[y,x,h,w];b(...a,c);m(...a,'#f00')};ground(b);for(const y of [4,56])q(0,y,64,4,'#ffffffb0');q(20,30,24,4,'#ffffff90')});
+ draw(22,({b,m})=>{ground(b);m(20,20,24,24,'#f00');m(28,28,8,8,'#000');b(24,20,16,24,'#ffffff80');b(20,24,24,4,'#ffffff80');b(20,28,4,12,'#ffffff80');b(40,24,4,16,'#ffffff80');b(28,28,8,8,'#00000014')});
 }
-const hi='#ffffff38',lo='#00000078',seam='#000000aa';
-// plate with rivets
-function plate(b,x,y,w,h,rivets=true){
- b(x,y,w,1,hi);b(x,y,1,h,hi);b(x,y+h-1,w,1,lo);b(x+w-1,y,1,h,lo);
- if(rivets)for(const i of [x+2,x+w-3])for(const j of [y+2,y+h-3]){b(i,j,1,1,'#ffffff66');b(i,j+1,1,1,lo)}
+const wallMat=lit({map:tileMap},'tile'),capMat=lit({map:tileMap},'tile'),floorMat=lit({map:tileMap},'tile');
+const trimMat=lit({},'cut');trimMat.defines.STRIP='';
+let painted;
+// a bright arena has more light from the sky, softer sun and coloured shadows. day goes from 0 (space) to 1
+function daylight(th){
+ const k=th.day||0;shared.day.value=k;shared.shade.value.set(th.shade||'#6b6b6b');
+ sky.intensity=1.5+.6*k;sun.intensity=2.6-.4*k
 }
-let painted=-1;
+const arenaFog=new THREE.Color();
 function paint(){
- const k=themeIndex();if(k===painted)return;painted=k;
- const th=themes[k],flecks=['#00000022','#ffffff12','#00000014'];
- panels(wallMap,wallGlow,th.wall,flecks,(v,b,l)=>{
-  b(0,0,32,1,seam);b(0,0,1,32,seam);b(0,27,32,5,'#00000055');b(0,27,32,1,seam);
-  if(v===0){plate(b,1,1,31,26);b(5,6,22,1,lo);b(5,7,22,1,hi)}
-  if(v===1){plate(b,1,1,31,26);for(let j=8;j<21;j+=4){b(7,j,18,2,'#000000a0');b(7,j+2,18,1,hi)}}
-  if(v===2){plate(b,1,1,15,26,false);plate(b,16,1,16,26,false);b(6,9,20,4,seam);b(7,10,18,2,th.top);l(7,10,18,2,'#fff');l(6,9,20,4,'#444');l(7,10,18,2,'#fff')}
-  if(v===3){plate(b,1,1,31,12,false);plate(b,1,13,31,14);for(const y of [4,8]){b(1,y,31,2,'#ffffff24');b(1,y+2,31,1,lo)}b(13,17,6,6,seam);b(14,18,4,4,th.top);l(14,18,4,4,'#999')}
- });
- panels(capMap,null,th.wall,flecks,(v,b)=>{
-  b(0,0,32,32,'#ffffff0c');b(0,0,32,1,seam);b(0,0,1,32,seam);plate(b,1,1,31,31,false);
-  if(v===0){plate(b,6,6,20,20)}
-  if(v===1){plate(b,4,4,24,11,false);plate(b,4,17,24,11,false)}
-  if(v===2){b(8,8,16,16,'#0000006a');for(let j=10;j<23;j+=3)b(9,j,14,1,hi)}
-  if(v===3){plate(b,5,5,22,22);b(13,13,6,6,th.top+'70')}
- });
- panels(floorMap,floorGlow,'#'+mixer.set(th.floor).lerp(new THREE.Color('#ffffff'),.08).getHexString(),['#ffffff0e','#00000020'],(v,b,l)=>{
-  b(0,0,32,1,seam);b(0,0,1,32,seam);
-  if(v===0||v===3)plate(b,1,1,31,31);
-  if(v===1)for(const x of [1,17])for(const y of [1,17])plate(b,x,y,15,15,false);
-  if(v===2){plate(b,1,1,31,31,false);b(6,6,20,20,'#00000040');for(let j=8;j<25;j+=4)for(let i=8;i<25;i+=4)b(i,j,2,2,'#ffffff30')}
-  if(v===3){b(14,14,4,4,seam);b(15,15,2,2,th.top);l(15,15,2,2,'#aaa')}
- });
- for(const m of [wallMat,floorMat,trimMat])m.emissive.set(th.top);
- trimMat.emissiveIntensity=.75;wallMat.emissiveIntensity=1.1;
- lamp.color.set(th.top);fogClear.set(th.bg);fogDense.set(th.bg).lerp(mixer.set(th.neb),.15);
+ const th=arenaNow();if(th===painted)return;painted=th;
+ lamp.color.set(th.top).lerp(mixer.set('#fff4e4'),.72);arenaFog.set(th.bg);daylight(th);
+ fogClear.set(th.bg);fogDense.set(th.bg).lerp(mixer.set(th.neb),.15);
  scenery.forEach(s=>s.paint?.(th))
 }
+onSetting(k=>{if(k==='arenaColors')painted=null});
 const fogClear=new THREE.Color(),fogDense=new THREE.Color(),mixer=new THREE.Color();
 
 // reuse the maze meshes every round (fixes the memory leak)
 const maze=new THREE.Group();scene.add(maze);
-function tiles(material,count,cast){
- const m=new THREE.InstancedMesh(geo,material,count);m.count=0;m.frustumCulled=false;m.receiveShadow=true;m.castShadow=cast;maze.add(m);return m
+function tiles(material,count,cast,parent=maze){
+ const shape=material===trimMat?geo:geo.clone(),m=new THREE.InstancedMesh(shape,material,count);m.count=0;m.frustumCulled=false;m.receiveShadow=true;m.castShadow=cast;parent.add(m);
+ m.setColorAt(0,mixer);
+ if(shape!==geo)for(const [k,n] of [['ink',3],['strip',3],['cell',1]])shape.setAttribute(k,new THREE.InstancedBufferAttribute(new Float32Array(count*n),n));
+ return m
 }
-const floorMesh=tiles(floorMat,W*H,false),wallMesh=tiles(wallMat,W*H,true),capMesh=tiles(capMat,W*H,true),trimMesh=tiles(trimMat,W*H*3,false);
-trimMesh.receiveShadow=false;
+const mazeSet=parent=>[tiles(floorMat,W*H,false,parent),tiles(wallMat,W*H,true,parent),tiles(capMat,W*H,true,parent),tiles(trimMat,W*H*3,false,parent)];
+const [floorMesh,wallMesh,capMesh,trimMesh]=mazeSet(maze);
 const spot=new THREE.Object3D();
 function put(m,x,y,z,w,h,d){
  spot.position.set(x,y,z);spot.scale.set(w,h,d);spot.rotation.set(0,0,0);spot.updateMatrix();m.setMatrixAt(m.count++,spot.matrix)
 }
+// always the same number for the same place, so every visit to a maze looks the same
+const placeHash=(n,k)=>{const v=Math.sin(n*127.1+k*311.7)*43758.5453;return v-Math.floor(v)};
+// Blocks of wall that belong together. The rim is cut into pieces of eight. Returns the block of every tile and picks one of num colours for each,
+// not the one of a block across the corridor.
+function wallBlocks(free,num){
+ const of=new Int16Array(W*H).fill(-1),blocks=[],rim=[];
+ for(let x=0;x<W;x++)rim.push(id(x,0));for(let y=1;y<H;y++)rim.push(id(W-1,y));
+ for(let x=W-2;x>=0;x--)rim.push(id(x,H-1));for(let y=H-2;y>0;y--)rim.push(id(0,y));
+ rim.forEach((n,i)=>{of[n]=i>>3;(blocks[i>>3]||=[]).push(n)});
+ for(let n=0;n<W*H;n++)if(of[n]<0&&!free(n)){
+  const list=[n],b=blocks.push(list)-1;of[n]=b;
+  for(const a of list)for(const v of [a+1,a-1,a+W,a-W])if(of[v]<0&&!free(v)){of[v]=b;list.push(v)}
+ }
+ const used=Array(num).fill(0),color=[];
+ blocks.forEach((list,b)=>{
+  const near=new Set();
+  for(const n of list)for(const [a,c] of dirs)for(const far of [1,2]){
+   const x=n%W+a*far,y=(n/W|0)+c*far,o=x<0||y<0||x>=W||y>=H?-1:of[y*W+x];
+   if(o>=0&&o!==b&&color[o]!=null)near.add(color[o])
+  }
+  let best=0,low=1e9;
+  for(let i=0;i<num;i++){const v=used[i]+(near.has(i)?40:0)+placeHash(list[0],i)*9;if(v<low){low=v;best=i}}
+  color[b]=best;used[best]+=list.length
+ });
+ return n=>[of[n],color[of[n]]]
+}
+const shades=list=>list.map(c=>new THREE.Color(c)),darkOf=c=>c.clone().multiplyScalar(.6);
+// Puts all tiles of a maze into a set of meshes. free(n) says if a tile is open, has(n) if there is one at all.
+function layMaze(set,free,th,many,has=()=>true){
+ const [floors,walls,caps,trims]=set;for(const m of set)m.count=0;
+ const wall=shades(many?th.walls:[th.wall]),cap=shades(many?th.caps:[th.calm?th.caps[0]:th.wall]),floor=shades(many?th.floors:[th.floor]),top=shades(many?th.tops:[th.top]);
+ const wallInk=many?wall.map((c,i)=>wall[(i+1)%wall.length]):wall.map(darkOf),capInk=many?wall:cap.map(darkOf),floorInk=floor.map(c=>c.clone().lerp(mixer.set('#ffffff'),th.calm?.3:.055));
+ // calm: every street of blocks has one colour, always in turn, and the rim is all in the first
+ const street=[];if(th.calm)for(let y=0,k=0;y<H;y++){let road=false;for(let x=1;x<W;x++)road||=free(id(x,y))&&free(id(x-1,y));street[y]=road?k++:k}
+ const block=th.calm?n=>{const x=n%W,y=n/W|0;return [0,!x||!y||x===W-1||y===H-1?0:street[y]%wall.length]}:wallBlocks(free,wall.length);
+ const tint=(m,color,ink,strip,cell)=>{
+  const i=m.count,a=m.geometry.attributes;m.setColorAt(i,color);ink.toArray(a.ink.array,i*3);strip.toArray(a.strip.array,i*3);a.cell.array[i]=cell
+ };
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+  const n=id(x,y);if(!has(n))continue;
+  if(free(n)){
+   // floor: six areas, each one with its own shade
+   let area=0,near=1e9;
+   for(let k=0;k<6;k++){const d=Math.hypot(x-(k%3*8+4+placeHash(k,1)*2-1),y-((k/3|0)*8+4+placeHash(k,2)*2-1));if(d<near){near=d;area=k}}
+   const c=(area%3+(area/3|0)*2)%floor.length,across=free(n+1)||free(n-1),along=free(n+W)||free(n-W),ways=free(n+1)+free(n-1)+free(n+W)+free(n-W),h=placeHash(n,3);
+   tint(floors,floor[c],floorInk[c],top[c%top.length],th.calm?ways>2?22:across&&along?19:across?20:21:ways>2?13:across&&along?11:h<.14?10:h<.24?12:across?14:15);
+   put(floors,x,-.1,y,1,.2,1);continue
+  }
+  const [b,c]=block(n),high=!x||!y||x===W-1||y===H-1?1.4:1,h=placeHash(n,4),main=placeHash(b,5);
+  // one drawing for the whole block, now and then a light or a vent
+  tint(walls,wall[c],wallInk[c],top[c%top.length],th.calm?Math.abs(x-(W>>1))%4||y%2?16:17:h<.2?2:h<.34?1:[0,3,4,5][main*4|0]);put(walls,x,high/2,y,1,high,1);
+  tint(caps,cap[c],capInk[c],top[c%top.length],th.calm?18:h>.9?8:h>.78?9:main<.5?6:7);put(caps,x,high+.05,y,1,.1,1);
+  // light strips along corridors
+  dirs.forEach(([dx,dy])=>{
+   if(x+dx<0||y+dy<0||x+dx>=W||y+dy>=H||!free(id(x+dx,y+dy)))return;
+   trims.setColorAt(trims.count,top[c%top.length]);put(trims,x+dx*.5,high+.01,y+dy*.5,dx?.035:1,.035,dy?.035:1);
+   if(!th.calm&&(x*5+y*11+dx)%9===0){trims.setColorAt(trims.count,top[c%top.length]);put(trims,x+dx*.52,.62,y+dy*.52,dx?.06:.12,.26,dy?.06:.12)}
+  })
+ }
+ for(const m of set){
+  m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true;
+  for(const k of ['ink','strip','cell'])if(m.geometry.attributes[k])m.geometry.attributes[k].needsUpdate=true
+ }
+}
+trimMesh.receiveShadow=false;
 let built=false;
 function buildMaze(){
  built=true;paint();
- for(const m of [floorMesh,wallMesh,capMesh,trimMesh])m.count=0;
- for(let y=0;y<H;y++)for(let x=0;x<W;x++){
-  const n=id(x,y),free=paths.has(n);
-  for(let i=0;i<3;i++)spillData[n*4+i]=0;spillData[n*4+3]=free?255:0;
-  if(free){put(floorMesh,x,-.1,y,1,.2,1);continue}
-  const top=!x||!y||x===W-1||y===H-1?1.4:1;
-  put(wallMesh,x,top/2,y,1,top,1);put(capMesh,x,top+.05,y,1,.1,1);
-  // light strips along corridors
-  dirs.forEach(([dx,dy])=>{
-   if(x+dx<0||y+dy<0||x+dx>=W||y+dy>=H||!paths.has(id(x+dx,y+dy)))return;
-   put(trimMesh,x+dx*.5,top+.01,y+dy*.5,dx?.035:1,.035,dy?.035:1);
-   if((x*5+y*11+dx)%9===0)put(trimMesh,x+dx*.52,.62,y+dy*.52,dx?.06:.12,.26,dy?.06:.12)
-  })
- }
- for(const m of [floorMesh,wallMesh,capMesh,trimMesh])m.instanceMatrix.needsUpdate=true;
+ layMaze([floorMesh,wallMesh,capMesh,trimMesh],n=>paths.has(n),painted,setting('arenaColors'));
+ for(let n=0;n<W*H;n++){for(let i=0;i<3;i++)spillData[n*4+i]=0;spillData[n*4+3]=paths.has(n)?255:0}
  if(typeof decorate==='function')decorate();
  spill.needsUpdate=true
 }
-// launch pads: gold = start, teal = crystals
-const pads=[[0,'#ffcc45'],[24,'#4dffe3']].map(([x,c])=>{
- const m=mesh(maze,bake([
-  [geo,.8,.3,.8,0,.1,0,'#3a3d4e'],[geo,.6,.3,.6,0,.35,0,'#565b70'],[geo,.84,.06,.84,0,.22,0,c,.8],[geo,.32,.32,.32,0,.6,0,c,1.6],
-  [geo,.1,.5,.1,-.3,.55,-.3,'#8b90a8'],[geo,.1,.5,.1,.3,.55,-.3,'#8b90a8']
- ]));m.position.set(x,1.5,16);return m
+// A small real picture of an arena for the menu: one corner of a maze, drawn with the game's own tiles and lights.
+// It goes into its own target, so the picture of the running game is never touched.
+let arenaPreview;
+{
+ const pics={},w=768,h=432,group=new THREE.Group();group.visible=false;scene.add(group);
+ // . floor, # wall. The picture shows the middle of it
+ const map=['###.####.###','###.####.###','............','##.###.###.#','##.###.###.#','............','###.##.##.##','###.##.##.##','............'],ox=6,oy=3,open=new Set(),there=new Set();
+ map.forEach((row,j)=>[...row].forEach((s,i)=>{there.add(id(ox+i,oy+j));if(s==='.')open.add(id(ox+i,oy+j))}));
+ const lens=new THREE.PerspectiveCamera(46,w/h,.1,80);lens.position.set(ox+8.3,4.1,oy+9.6);lens.lookAt(ox+5.9,.1,oy+4.4);lens.updateMatrixWorld();
+ const once=Uint8Array.from({length:256},(_,i)=>255*(i<11?i/3294.6:((i/255+.055)/1.055)**2.4)+.5);
+ let set,target,light;
+ const photo=th=>{
+  if(!set){
+   set=mazeSet(group);set[3].receiveShadow=false;
+   const data=new Uint8Array(W*H*8);for(const n of open)data[n*4+3]=255;
+   light=new THREE.DataTexture(data,W,H*2);light.needsUpdate=true;
+   target=new THREE.WebGLRenderTarget(w,h,{colorSpace:THREE.SRGBColorSpace});target.isXRRenderTarget=true // same colours as on the screen
+  }
+  layMaze(set,n=>open.has(n),th,true,n=>there.has(n));
+  const seen=scene.children.map(c=>[c,c.visible]),fog=scene.fog.color.clone(),back=scene.background,power=[lamp.intensity,flash.intensity,sky.intensity,sun.intensity],tone=lamp.color.clone(),stand=lamp.position.clone(),high=sun.position.clone(),dark=shared.shade.value.clone(),was=Object.keys(shared).map(k=>[k,shared[k].value]);
+  const lights=[sky.color.getHex(),sky.groundColor.getHex(),sun.color.getHex()];
+  try{
+   for(const c of scene.children)c.visible=!!c.isLight||c===group;
+   Object.assign(shared.spill,{value:light});shared.mist.value=new THREE.Vector2(60,90);
+   shared.aura.value=shared.waveOn.value=shared.peek.value=shared.thick.value=shared.high.value=0;shared.lampOn.value=.9;
+   sky.color.set('#dfe6ff');sky.groundColor.set('#4a3f66');sun.color.set('#fff0d6');sun.position.set(7,14,17);lamp.position.set(ox+6,2,oy+5);lamp.color.set(th.top);daylight(th);lamp.intensity=9-8*shared.day.value;flash.intensity=0;
+   scene.fog.color.set(th.bg).lerp(mixer.set(th.neb),.16);if(th.day)scene.fog.color.copy(mixer.set(th.bg));scene.background=scene.fog.color;
+   renderer.setRenderTarget(target);renderer.render(scene,lens);
+   const data=new Uint8Array(w*h*4);renderer.readRenderTargetPixels(target,0,0,w,h,data);
+   const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d'),out=g.createImageData(w,h);
+   // rows come bottom first, and the card has brightened them a second time
+   for(let y=0;y<h;y++)for(let x=0;x<w*4;x++)out.data[y*w*4+x]=x%4===3?255:once[data[(h-1-y)*w*4+x]];
+   g.putImageData(out,0,0);
+   const small=document.createElement('canvas');small.width=w/2;small.height=h/2;const q=small.getContext('2d');q.imageSmoothingQuality='high';q.drawImage(c,0,0,w/2,h/2);return small
+  }finally{
+   renderer.setRenderTarget(null);
+   for(const [c,v] of seen)c.visible=v;for(const [k,v] of was)shared[k].value=v;
+   [lamp.intensity,flash.intensity,sky.intensity,sun.intensity]=power;shared.shade.value.copy(dark);lamp.color.copy(tone);lamp.position.copy(stand);sun.position.copy(high);sky.color.setHex(lights[0]);sky.groundColor.setHex(lights[1]);sun.color.setHex(lights[2]);
+   scene.fog.color.copy(fog);scene.background=back
+  }
+ };
+ arenaPreview=(c,name)=>{
+  const th=arenas.find(a=>a.id===name)||arenas[0],pic=pics[th.id]||=photo(th),k=Math.max(c.width/pic.width,c.height/pic.height),g=c.getContext('2d');
+  g.imageSmoothingQuality='high';g.drawImage(pic,(c.width-pic.width*k)/2,(c.height-pic.height*k)/2,pic.width*k,pic.height*k)
+ }
+}
+// launch pads: gold = start, teal = crystals; light stone on the calm arenas
+const padModel=(c,base,top,post,k)=>bake([
+ [geo,.8,.3,.8,0,.1,0,base],[geo,.6,.3,.6,0,.35,0,top],[geo,.84,.06,.84,0,.22,0,c,.8*k],[geo,.32,.32,.32,0,.6,0,c,1.6*k],
+ [geo,.1,.5,.1,-.3,.55,-.3,post],[geo,.1,.5,.1,.3,.55,-.3,post]
+]);
+const pads=[[0,'#ffcc45','#f2b84a'],[24,'#4dffe3','#5cc9bd']].map(([x,c,soft])=>{
+ const dark=padModel(c,'#3a3d4e','#565b70','#8b90a8',1),light=padModel(soft,'#d9d3c6','#f1ece0','#fff8ea',.35),m=mesh(maze,dark);
+ m.position.set(x,1.5,16);m.userData.look=()=>{m.geometry=arenaNow().calm?light:dark};return m
 });
 
-// the cat in a space suit, used when js3d/heroes.js is missing
-function runner(type){
- const g=new THREE.Group(),body=new THREE.Group();g.add(body);
- const fur=heroes[type][2],[suit,trim,shade]=suits[type],dark='#100c2a',nose='#ff8fc7',eyes=type===3?'#ffffff':dark,B=geo,e=.06;
- const material=lit({vertexColors:true});
- const parts=[
-  [B,.42,.32,.3,0,.38,0,suit,e],[B,.44,.07,.32,0,.27,0,trim,.5],[B,.2,.12,.03,0,.42,.16,shade,e],
-  [B,.05,.05,.02,-.05,.43,.18,trim,1.2],[B,.05,.05,.02,.05,.43,.18,nose,1],
-  [B,.32,.34,.17,0,.42,-.23,shade,e],[B,.34,.06,.19,0,.5,-.23,trim,.6],[B,.09,.16,.05,-.08,.38,-.33,suit,e],[B,.09,.16,.05,.08,.38,-.33,suit,e],
-  [B,.44,.08,.38,0,.56,0,trim,.45],
-  [B,.36,.28,.28,0,.75,0,fur,.35],[B,.2,.1,.04,0,.69,.15,'#ffffff',.25],[B,.06,.04,.03,0,.73,.17,nose,.6],
-  [B,.03,.18,.03,.2,1.12,-.16,shade,e],[B,.07,.07,.07,.2,1.22,-.16,trim,1.6]
- ];
- for(const s of [-1,1])parts.push(
-  [B,.1,.13,.08,s*.12,.94,0,fur,.35],[B,.05,.07,.02,s*.12,.93,.045,nose,.4],[B,.07,.09,.02,s*.09,.79,.145,eyes,type===3?1.4:0],[B,.025,.03,.02,s*.09+.015,.81,.155,'#ffffff',1],
-  [ball,.1,.18,.18,s*.33,.77,0,type===3?trim:nose,.4]);
- mesh(body,bake(parts),material);
- const legGeo=bake([[B,.15,.16,.17,0,-.11,0,suit,e],[B,.17,.09,.23,0,-.195,.02,shade,e],[B,.17,.03,.23,0,-.14,.02,trim,.5]]);
- const legs=[-.11,.11].map(x=>{const m=mesh(body,legGeo,material);m.position.set(x,.24,0);return m});
- const armGeo=bake([[B,.11,.24,.15,0,-.1,0,suit,e],[B,.13,.07,.17,0,-.14,0,trim,.4],[B,.12,.09,.16,0,-.25,.01,shade,e]]);
- const arms=[-.27,.27].map(x=>{const m=mesh(body,armGeo,material);m.position.set(x,.5,0);return m});
- const tail=mesh(body,bake([[B,.08,.08,.24,0,.02,-.12,fur,.35],[B,.08,.2,.08,0,.1,-.24,fur,.35],[B,.09,.07,.09,0,.22,-.24,'#ffffff',.3]]),material);tail.position.set(0,.24,-.28);
- const glass=mesh(body,ball,new THREE.MeshPhongMaterial({color:'#9fc8ff',specular:'#ffffff',shininess:90,transparent:true,opacity:.2,depthWrite:false}),false);
- glass.scale.set(.68,.64,.64);glass.position.y=.81;
- return {g,body,tail,legs,arms,material,glass}
-}
 // guardians: 4 meteor, 5 bug, 6 octo, 7 slime, 8 saucer
 function guardian(i){
  const g=new THREE.Group(),body=new THREE.Group(),color=['#ff8a3d','#5b7bff','#e45cf0','#6bea62','#ffe14d'][i],u=.078,parts=[];g.add(body);
@@ -394,11 +517,11 @@ function guardian(i){
  // red torch
  box(.07,.42,.07,.52,.5,.2,'#2b2233',.1);box(.13,.07,.13,.52,.72,.2,'#6b5a70',.2);box(.15,.16,.15,.52,.83,.2,'#ff1a0a',2.4);box(.08,.14,.08,.52,.95,.2,'#ff7a4a',2.6);
  const geometry=bake(parts);for(const p of parts)if(p[0]!==geo)p[0].dispose();
- mesh(body,geometry);
+ const plain=mesh(body,geometry),fine=typeof ghostModel==='function'?ghostModel(i):null;if(fine)body.add(fine.g);
  const ring=mesh(g,new THREE.RingGeometry(.44,.54,20),light(THREE.MeshBasicMaterial,{color,opacity:.8,side:THREE.DoubleSide}),false);
  ring.rotation.x=-Math.PI/2;ring.position.y=.035;
  const halo=new THREE.Sprite(light(THREE.SpriteMaterial,{map:softDot,color:'#ff1408',opacity:.6}));halo.position.y=.6;halo.scale.setScalar(2.9);g.add(halo);
- return {g,body,ring,halo,spin:0}
+ return {g,body,ring,halo,plain,fine,spin:0}
 }
 // crystals from the pixel art
 function gemModel([,shape,l,m,d]){
@@ -470,11 +593,11 @@ const actors=new THREE.Group();scene.add(actors);
 const heroModels={},foes=[0,1,2,3,4].map(i=>{const f=guardian(i);actors.add(f.g);return f});
 let hero,shown;
 // build all runners at the start, so no round begins with a hiccup
-for(const k of roster){const m=heroModels[k]={gait:0,step:0,spin:0,lean:0,bump:0,...(typeof heroModel==='function'?heroModel(k):runner(k))};m.g.visible=false;actors.add(m.g)}
+for(const k of roster){const m=heroModels[k]={gait:0,step:0,spin:0,lean:0,bump:0,...heroModel(k)};m.g.visible=false;actors.add(m.g)}
 const ghost=mesh(scene,geo,lit({vertexColors:true,transparent:true}),false);ghost.visible=false; // keeps the see-through shader ready
 function newActors(r){
  for(const k in heroModels)heroModels[k].g.visible=false;
- hero=heroModels[r.p.type];hero.g.visible=true;
+ hero=heroModels[r.p.hero];hero.g.visible=true;
  hero.g.rotation.y=face(r.p.d);hero.spin=hero.gait=hero.lean=hero.bump=0;held=false;wardBreak=wardFade=gone=0;nearSeen=r.nearAt;filmOff();for(const q of dashes)q.life=0;
  foes.forEach((f,i)=>{f.g.visible=i<r.foes.length});
  r.foes.forEach((e,i)=>{const f=foes[i];f.g.position.set(e.x,0,e.y);f.body.rotation.y=face(e.d);f.spin=0});
@@ -516,6 +639,7 @@ const dust=new THREE.InstancedMesh(geo,new THREE.MeshBasicMaterial({color:'#dfe6
 dust.count=0;dust.frustumCulled=false;scene.add(dust);
 let nextPuff=0,puffGap=0;
 function puff(p,num,wide){
+ if(setting('ribbon'))return; // js3d/satisfy.js draws a ribbon instead
  const [dx,dy]=dirs[p.d];
  for(let i=0;i<num;i++){
   const q=puffs[nextPuff++%puffs.length],a=(Math.random()-.5)*wide,b=(Math.random()-.5)*wide;
@@ -533,14 +657,14 @@ function drawDust(dt){
 }
 
 // size, fov, quality. redraws once if paused
-let w,h,dirty=true;
+let w,h,dirty=true,fovBase=80;
 const views={normal:68,wide:80,ultra:92},tallViews={normal:82,wide:92,ultra:100};
 function resize(){
  w=innerWidth;h=innerHeight;const high=setting('quality')!=='low';
  renderer.setPixelRatio(high?Math.min(devicePixelRatio,2):Math.min(devicePixelRatio,1)*.75);
  renderer.setSize(w,h,false);
  canvas.style.width=w+'px';canvas.style.height=h+'px';
- camera.aspect=w/h;camera.fov=(w<h?tallViews:views)[setting('fov')]||(w<h?92:80);camera.updateProjectionMatrix();
+ camera.aspect=w/h;camera.fov=fovBase=(w<h?tallViews:views)[setting('fov')]||(w<h?92:80);camera.updateProjectionMatrix();
  shared.high.value=high?1:0;
  if(sun.castShadow!==high){sun.castShadow=high;if(!high){sun.shadow.map?.dispose();sun.shadow.map=null}}
  dirty=true
@@ -549,6 +673,7 @@ resize();window.addEventListener('resize',resize);
 onSetting(k=>{if(k==='fov'||k==='quality')resize();dirty=true});
 
 function burst(r,x,y,color,num=18){
+ if(typeof softBurst==='function'&&softBurst(r,x,y,color,num))return;
  for(let i=0;i<num;i++){
   const a=Math.random()*6.28,f=Math.random()*3;
   r.particles.push({x,y,z:.6,vx:f*Math.cos(a),vy:f*Math.sin(a),vz:1+Math.random()*3,color,life:.38+Math.random()*.4})
@@ -556,6 +681,7 @@ function burst(r,x,y,color,num=18){
 }
 // crystal break effect
 function shatter(r,x,y,color){
+ if(typeof popGem==='function'&&popGem(r,x,y,color))return;
  r.shards=Array.from({length:24},()=>{
   const a=Math.random()*6.28,f=1+Math.random()*3;
   return {x,y,z:.65,vx:f*Math.cos(a),vy:f*Math.sin(a),vz:1+Math.random()*3.5,spin:Math.random()*6,life:.55+Math.random()*.35}
@@ -592,6 +718,7 @@ function placeGem(slot,x,height,z,k,t){
 // 'DEMO' is a round that plays itself
 const inRun=()=>state==='PLAYING'||state==='DEMO';
 const quick=()=>setting('motion')!=='second'; // version 1 movement and camera
+const gliding=()=>quick()&&setting('softCamera')&&typeof glide==='function'; // js3d/satisfy.js
 let gone=0; // 0..1, the runner shrinks away after a loss
 function drawRound(r,t,dt){
  const p=r.p,moving=(inRun()||replaying(r))&&p.moving,q=hero;
@@ -642,6 +769,7 @@ function drawRound(r,t,dt){
   }else{ // octo: floats and pulses like a jellyfish
    const j=Math.sin(t*5);b.position.y=.12+j*.08;b.scale.set(1-j*.06,1+j*.09,1-j*.06);b.rotation.x=.12;b.rotation.z=lean
   }
+  if(typeof ghostMotion==='function')ghostMotion(f,i,e,t,dt);
   f.ring.visible=!!e.chase;f.ring.rotation.z=t*1.5;
   f.halo.visible=aura;f.halo.material.opacity=.55+.08*pulse;put(shade,o.x,.02,o.z,1.05,1,1.05)
  });
@@ -727,7 +855,7 @@ function replayView(r){
  const v=film.view,k=Math.max(0,Math.min(1,(r.replay-.1)/1.55)),t=film.from+(film.to-film.from)*(1-Math.pow(1-k,1.35));
  along(r.trail,t,s=>s.p,v.p);v.p.moving=k>0&&k<1;
  v.foes.forEach((e,i)=>{along(r.trail,t,s=>s.foes[i],e);const n=id(Math.round(e.x),Math.round(e.y));e.n=paths.has(n)?n:r.foes[i].n;e.next=null});
- drawTracks(r.trail,t,heroes[r.p.type][2]);
+ drawTracks(r.trail,t,heroes[r.p.hero][2]);
  // the mark jumps up at the moment of the catch
  const late=r.replay-1.6;catchMark.visible=true;catchMark.scale.setScalar(.8+.08*Math.sin(r.replay*9)+(late>0?.8*Math.exp(-late*8):0));
  return v
@@ -738,7 +866,8 @@ const swing={at:Math.PI,spin:0,goal:Math.PI,soft:Math.PI,d:-1};
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 function follow(p,dt,snap){
  const s=swing;
- if(snap){s.d=p.d;s.at=s.goal=s.soft=Math.PI+wrap(face(p.d)-Math.PI);s.spin=0;return}
+ if(snap){s.d=p.d;s.at=s.goal=s.soft=Math.PI+wrap(face(p.d)-Math.PI);s.spin=0;if(gliding())glide(s,p,0,true);return}
+ if(gliding())return glide(s,p,dt);
  if(quick()){
   // version 1: turns at once and settles. d=-1 lets the other camera take over from here
   const step=wrap(face(p.d)-s.at)*(1-Math.exp(-dt*9));
@@ -771,7 +900,7 @@ function aimCamera(r,playing,t,dt){
  shotTime+=dt;
  const tall=w<h?1.5:1;
  if(playing){
-  follow(r.p,dt);shotPlay.x=r.p.x;shotPlay.z=r.p.y;shotPlay.turn=swing.at;shotWide.away=22.7*tall;
+  follow(r.p,dt);const ease=gliding()?1:0;shotPlay.x=r.p.x+rig.x*ease;shotPlay.z=r.p.y+rig.z*ease;shotPlay.turn=swing.at;shotWide.away=22.7*tall;
   const near=dropIn?smooth((shotTime+.25)/1.6):smooth((2.2-r.ready)/2.1);
   if(dropIn)blendShots(shotFrom,shotPlay,near);
   else if(near<1){blendShots(shotFrom,shotWide,smooth(shotTime/1.15));blendShots(n,shotPlay,near)}else Object.assign(n,shotPlay);
@@ -789,10 +918,13 @@ function aimCamera(r,playing,t,dt){
  yaw=n.turn;
  const sx=Math.sin(yaw),sz=Math.cos(yaw),flat=n.away*Math.cos(n.tilt);
  camera.position.set(n.x+sx*(n.ahead-flat),n.y+n.away*Math.sin(n.tilt),n.z+sz*(n.ahead-flat));
- camera.rotation.set(-n.tilt,yaw+Math.PI,0,'YXZ');
+ const own=playing&&gliding()?shared.peek.value:0,lens=fovBase+own*rig.wide*3;
+ camera.rotation.set(-n.tilt,yaw+Math.PI,own*rig.roll,'YXZ');
+ if(Math.abs(camera.fov-lens)>.01){camera.fov=lens;camera.updateProjectionMatrix()}
  // the shake eases in and only moves the camera, it never turns it
  quake+=((playing&&setting('shake')?r.shake:0)-quake)*(1-Math.exp(-dt*14));
- if(quake>.002){camera.position.x+=Math.sin(t*31)*quake*.22;camera.position.y+=Math.cos(t*37)*quake*.16}
+ if(quake>.002&&own){if(!calm.matches){camera.position.x+=Math.sin(t*19)*quake*.1;camera.position.y+=Math.cos(t*23)*quake*.08}}
+ else if(quake>.002){camera.position.x+=Math.sin(t*31)*quake*.22;camera.position.y+=Math.cos(t*37)*quake*.16}
 }
 // there from the start, full at 5 crystals, gone at 9. later rounds start thicker
 const fogAt=(taken,n)=>taken>=9?0:Math.min(1,.3+levelSteps(n)*.04+taken*.14);
@@ -807,7 +939,7 @@ function fogUp(r,playing,dt,snap){
  const k=fogReady?1-Math.exp(-dt*3):1;fogReady=true;
  // a background can bring its own fog colour
  const own=typeof skyFog==='undefined'?null:skyFog;
- clearNow.lerp(own?mixer.set(own):fogClear,k);denseNow.lerp(own?mixer.set(own):fogDense,k);
+ clearNow.lerp((own?mixer.set(own):mixer.copy(fogClear)).lerp(arenaFog,.3),k);denseNow.lerp((own?mixer.set(own):mixer.copy(fogDense)).lerp(arenaFog,.3),k);
  scene.fog.color.copy(clearNow).lerp(denseNow,thick);scene.background.copy(scene.fog.color)
 }
 const clearNow=new THREE.Color(),denseNow=new THREE.Color();let fogReady=false;
@@ -816,8 +948,7 @@ function menuArt(t){
   const c=$('.mascot');if(c)heroPortrait(c,choice,t)
  }else document.querySelectorAll('.card canvas').forEach((c,i)=>{
   i=roster[i];
-  if(typeof heroPortrait==='function')return heroPortrait(c,i,t);
-  const k=c.getContext('2d');k.clearRect(0,0,200,200);sprite(k,i,109,95,148,t)
+  heroPortrait(c,i,t)
  })
 }
 
@@ -836,9 +967,9 @@ function render(t){
  const dt=Math.min(.1,Math.max(0,t-last));last=t;
  const inGame=document.body.classList.contains('playing'),playing=inGame||state==='DEMO',r=round;
  if(!r&&!paths.size)carve();
- document.body.dataset.runner=themeIndex();
+ document.body.dataset.runner=r?r.p.hero:choice;
  if(r&&shown!==r){shown=r;newActors(r);buildMaze();rise=0}
- else if(!built||painted!==themeIndex())buildMaze();
+ else if(!built||painted!==arenaNow())buildMaze();
  // the walls of a new maze rise out of the floor, under the fade of cut() in js/ui.js
  if(state!=='PAUSED')rise=Math.min(1,rise+dt*1.4);
  maze.scale.y=Math.max(.02,smooth(rise));
@@ -860,15 +991,16 @@ function render(t){
  aimCamera(r,playing,t,paused?0:dt);
  if(r){
   lamp.position.set(v.p.x,2,v.p.y);shared.focus.value.set(v.p.x,v.p.y);
-  drawRound(v,clock,paused?0:dt);drawShatter(r)
+  drawRound(v,clock,paused?0:dt);if(typeof satisfyFrame==='function')satisfyFrame(v,clock,paused?0:dt);drawShatter(r)
  }
- glow+=((playing?3:0)-glow)*(1-Math.exp(-dt*4));lamp.intensity=glow;shared.clock.value=clock;
+ glow+=((playing?3:0)-glow)*(1-Math.exp(-dt*4));lamp.intensity=glow*(1-.7*shared.day.value);shared.clock.value=clock;
  castAura(v,clock);fogUp(r,playing,dt,paused);
- trimMat.emissiveIntensity=.75+.08*Math.sin(clock*2);
+ shared.lampOn.value=setting('arenaGlow')?.75+.08*Math.sin(clock*2):0;
  // a launch pad shrinks when the camera gets close to it
- for(const m of pads)m.scale.setScalar(Math.max(.001,smooth((Math.hypot(camera.position.x-m.position.x,camera.position.z-m.position.z)-2.2)/1.6)));
+ for(const m of pads)m.userData.look(),m.scale.setScalar(Math.max(.001,smooth((Math.hypot(camera.position.x-m.position.x,camera.position.z-m.position.z)-2.2)/1.6)));
  camera.updateMatrixWorld();
  for(const s of scenery)s.frame?.(clock,paused?0:dt,r,thick);
  if(!warm){warm=true;renderer.compile(scene,camera)} // no shader hiccups later
  renderer.render(scene,camera);dirty=false
 }
+if(typeof satisfyInit==='function')satisfyInit();

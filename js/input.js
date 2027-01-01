@@ -60,32 +60,32 @@ const howRow=(k,t)=>'<span>'+k+'</span><span>'+t+'</span>';
 const hints={
  keyboard:{
   home:cap('↑ ↓ ← →')+'or'+cap('WASD')+'move'+cap('ENTER')+'select',
-  runner:cap('← →')+'choose'+cap('ENTER')+'start'+cap('ESC')+'back',
+  runner:cap('← →')+'choose'+cap('ENTER')+'continue'+cap('ESC')+'back',
   keys:cap('↑')+'run'+cap('← →')+'turn'+cap('↓')+'turn around'+cap('SPACE')+'ability',
   stall:'PRESS ANY BUTTON',
   info:cap('ESC')+'back',
   skies:cap('↑ ↓ ← →')+'look'+cap('ENTER')+'choose'+cap('ESC')+'back',
   menu:cap('↑ ↓')+'move'+cap('ENTER')+'select'+cap('ESC')+'back',
-  features:cap('↑ ↓')+'move'+cap('← →')+'change'+cap('ESC')+'back',
+  features:cap('↑ ↓')+'move'+cap('← →')+'change'+cap('Q E')+'page'+cap('ESC')+'back',
   result:cap('ENTER')+'select'+cap('ESC')+'main menu',
-  help:howRow(cap('W')+cap('↑'),'Run forward')+howRow(cap('A')+cap('D')+cap('← →'),'Turn at the next opening or corner')+howRow(cap('S')+cap('↓'),'Turn around')+howRow('Press early','Keeps one turn ready')+howRow(cap('SPACE'),'Ability: the dog boosts, the panda phases')+howRow(cap('M'),'Change the map')+howRow(cap('P'),'Pause')
+  help:howRow(cap('W')+cap('↑'),'Run forward')+howRow(cap('A')+cap('D')+cap('← →'),'Turn at the next opening or corner')+howRow(cap('S')+cap('↓'),'Turn around')+howRow('Press early','Keeps one turn ready')+howRow(cap('SPACE'),'Use your ability, Boost or Phase')+howRow(cap('M'),'Change the map')+howRow(cap('P'),'Pause')
  },
  gamepad:{
   home:dpad+'move'+padA+'select'+padY+'features',
-  runner:dpad+'choose'+padA+'start'+padB+'back',
+  runner:dpad+'choose'+padA+'continue'+padB+'back',
   keys:dpad+'↑ run　← → turn　↓ turn around'+padA+'ability',
   stall:'PRESS ANY BUTTON',
   info:padB+'back',
   skies:dpad+'look'+padA+'choose'+padB+'back',
   menu:dpad+'move'+padA+'select'+padB+'back',
-  features:dpad+'move and change'+padB+'back',
+  features:dpad+'move and change'+cap('LB RB')+'page'+padB+'back',
   result:padA+'select'+padB+'main menu',
-  help:howRow(dpad+'↑','Run forward')+howRow(dpad+'← →','Turn at the next opening or corner')+howRow(dpad+'↓','Turn around')+howRow('LEFT STICK','Same as the D-pad')+howRow('Press early','Keeps one turn ready')+howRow(padA,'Ability: the dog boosts, the panda phases')+howRow(padX,'Change the map')+howRow(cap('START'),'Pause')
+  help:howRow(dpad+'↑','Run forward')+howRow(dpad+'← →','Turn at the next opening or corner')+howRow(dpad+'↓','Turn around')+howRow('LEFT STICK','Same as the D-pad')+howRow('Press early','Keeps one turn ready')+howRow(padA,'Use your ability, Boost or Phase')+howRow(padX,'Change the map')+howRow(cap('START'),'Pause')
  },
  touch:{
   keys:'Swipe up to run, left or right to turn, down to turn around',
   stall:'TAP TO PLAY',
-  help:howRow('Swipe up','Run forward')+howRow('Swipe ← →','Turn at the next opening or corner')+howRow('Swipe down','Turn around')+howRow('Swipe early','Keeps one turn ready')+howRow('Tap the ability','The dog boosts, the panda phases')+howRow('Tap Ⅱ','Pause')
+  help:howRow('Swipe up','Run forward')+howRow('Swipe ← →','Turn at the next opening or corner')+howRow('Swipe down','Turn around')+howRow('Swipe early','Keeps one turn ready')+howRow('Tap the ability','Boost or Phase')+howRow('Tap Ⅱ','Pause')
  }
 };
 const hint=name=>'<div class="hint for-'+name+'" data-hint="'+name+'">'+(hints[inputMode][name]||'')+'</div>';
@@ -129,26 +129,31 @@ function navMove(d){
  const items=navItems(),now=document.activeElement,i=items.indexOf(now);
  if(i<0)return navFocus();
  let to;
+ if(now.matches('.tab')&&d%2===0)return stepTab(d?-1:1);
  if(now.dataset.k&&(d===0||d===2))return changeFeature(now.dataset.k,d?-1:1);
  if(state==='INFO'&&!dialog.open&&d%2){screenEl.firstChild.scrollBy({top:d===1?140:-140,behavior:'smooth'});return}
  if(dialog.open&&!$('.skies')){
   to=items[(i+(d<2?1:items.length-1))%items.length]
+ }else if(now.matches('.card')&&d%2===0){
+  // cards go one by one, also when they stand in two rows
+  const cards=items.filter(b=>b.matches('.card'));to=cards[(cards.indexOf(now)+(d?cards.length-1:1))%cards.length]
  }else to=nearest(now,items,d);
  if(!to)return;
  if(to.matches('.card')&&!now.matches('.card'))to=$('.selected')||to;
  if(to.matches('.sky'))markSky(now.matches('.sky')?to:to=$('.sky.on'));
  to.focus({preventScroll:true});to.scrollIntoView({block:'nearest'});
- if(to.matches('.card'))pick(Number(to.dataset.i))
+ if(to.matches('.card'))actions[to.dataset.do](Number(to.dataset.i))
 }
 function navPress(){
  if(waiting())return;
  const now=document.activeElement;
  if(!navItems().includes(now))return navFocus();
- if(now.matches('.card')){begin();fx('ui')}else now.click()
+ if(now.matches('.card')){nextPage();fx('ui')}else now.click()
 }
 function navBack(){
  if(waiting())return;
- if(dialog.open){if(dialog.querySelector('[data-do=resume]'))resume();else if(dialog.querySelector('.skies'))features(true);else if(dialog.querySelector('.decor'))features('decor');else closeBox()}
+ if(dialog.open){if(dialog.querySelector('[data-do=resume]'))resume();else if(dialog.querySelector('.skies'))stageBack();else closeBox()}
+ else if(state==='ABILITY_SELECTION')select();
  else if(['CHARACTER_SELECTION','INFO'].includes(state)||round?.shown)menu();
  else return;
  fx('ui')
@@ -174,6 +179,7 @@ window.addEventListener('keydown',e=>{
   return
  }
 
+ if((k==='q'||k==='e')&&$('.tabs')){if(!e.repeat)stepTab(k==='q'?-1:1);return}
  if(d!=null){e.preventDefault();if(!e.repeat||!oldKeys.has(k))navMove(d)}
  else if(k==='enter'||k===' '){e.preventDefault();if(!e.repeat)navPress()}
  else if(k==='escape'){e.preventDefault();if(!e.repeat)navBack()}
@@ -196,8 +202,8 @@ for(const type of ['pointerdown','pointermove'])window.addEventListener(type,e=>
 let usedUp=false;
 window.addEventListener('click',e=>{if(usedUp&&e.detail){usedUp=false;e.stopPropagation();e.preventDefault()}},true);
 
-// controller: d-pad, A B X Y and start. sticks and bumpers are ignored
-const padButtons=[0,1,2,3,9,12,13,14,15],padMask=padButtons.reduce((m,b)=>m|1<<b,0),padSteer={12:3,13:1,14:2,15:0},padHeld={};
+// controller: d-pad, A B X Y and start. the bumpers change the page in Features
+const padButtons=[0,1,2,3,4,5,9,12,13,14,15],padMask=padButtons.reduce((m,b)=>m|1<<b,0),padSteer={12:3,13:1,14:2,15:0},padHeld={};
 let padSync=false,padRepeat=0,padOwner=0,padNext=0;
 // left stick works like the D-pad. it has to go back a bit before it lets go,
 // and a new direction must be clear, so a shaky diagonal stays one press
@@ -250,6 +256,7 @@ function padPress(b,id){
   return
  }
  if(d!=null)navMove(d);
+ else if(b===4||b===5){if($('.tabs'))stepTab(b===4?-1:1)}
  else if(b===0)navPress();
  else if(b===1)navBack();
  else if(b===3){if(dialog.open&&$('.feat'))navBack();else if(state==='PAUSED'||state==='MENU'&&!dialog.open){features();fx('ui')}}

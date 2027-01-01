@@ -162,3 +162,74 @@ dialog.decors{width:min(560px,94vw)}.decor{width:100%;text-align:left}
 .pick{min-height:34px;font-size:14px}.pick.on{color:#0a0820;background:var(--ice);font-weight:bold}
 :is(.drop,.pick):hover{transform:none}.drop:hover,.pick:not(.on):hover{color:inherit;background:#2c2570}
 @media(max-height:520px){.drop,.pick{min-height:28px;font-size:13px;margin-bottom:3px;padding-block:2px}dialog.decors{width:min(640px,96vw)}}
+/* character and ability pages */
+.grid.five{grid-template-columns:repeat(5,1fr);gap:min(1.4vw,18px)}.five .card{width:min(17.5vw,230px)}.five .card canvas{width:min(15vw,26svh)}
+.grid.abilities .card{width:min(27vw,300px);padding:3svh 1vw}.card svg{display:block;width:auto;height:15svh;margin:0 auto 1.6svh;fill:none;stroke:var(--c);stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;filter:drop-shadow(0 0 10px var(--c))}
+.abilities .card small{padding:0 8px;min-height:2.6em}
+.steps{display:flex;list-style:none;margin:0 0 1.6svh;padding:0;font:bold clamp(12px,1.9svh,17px) Consolas,'Courier New',monospace;letter-spacing:.1em;color:#a79fd6}
+.steps li+li:before{content:'›';margin:0 .8em;color:#6c5bb0}.steps .on{color:var(--ice)}
+/* features tabs */
+.tabs{display:flex;gap:5px;width:100%;overflow-x:auto;scrollbar-width:none;flex:none}
+.tab{flex:1;padding:9px 6px;font:bold 14px Arial,sans-serif;letter-spacing:.02em;text-transform:none;background:#1a1648;border:2px solid #3a2f7c;border-radius:5px;color:#c9c2ee}
+.tab:hover{transform:none;border-color:#8f7bd8}.tab.on{background:var(--ice);border-color:var(--ice);color:#0a0820}
+body:not(.pointer) .tab:focus{outline-offset:-2px;outline-color:#fff;box-shadow:none}
+.feat{columns:1;flex:0 1 auto;min-height:min(380px,52svh);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#6c5bb0 transparent}
+dialog .tabs,dialog .ends,dialog .hint{flex:none}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:6px}.pair .skybox{margin:0;padding:7px}.pair .skybox .shot{width:min(150px,16vw)}
+.jump b{font-size:18px}
+@media(max-width:740px) and (orientation:portrait){
+ .grid.five{grid-template-columns:repeat(6,1fr);gap:8px}.five .card{width:auto;grid-column:span 2}.five .card:nth-child(4){grid-column:2/span 2}.five .card canvas{width:24vw}
+ .grid.abilities{grid-template-columns:1fr}.grid.abilities .card{width:84vw;padding:1svh 4vw}.card svg{height:6svh;margin-bottom:.4svh}.abilities .card small{min-height:0}.steps{margin-top:5svh}
+ .tab{flex:none;padding:8px 10px;font-size:13px}.feat{columns:1}.pair{grid-template-columns:1fr;gap:5px}.pair .skybox .shot{width:84px}dialog .feat .row{min-height:36px;margin-bottom:4px}
+}
+@media(max-height:520px){
+ .steps{margin:0 0 2px}.five .card canvas{width:min(14vw,34svh)}.grid.abilities .card{padding:1.5svh 1vw}.card svg{height:17svh;margin-bottom:1svh}
+ .tab{padding:4px 6px;font-size:12px}.feat{columns:1!important;min-height:90px}.pair .skybox .shot{width:74px}
+}
+
+/* every vibe colours the menus: panel, line, accent */
+body[data-vibe="sunny"]{--panel:#163a5c;--line:#5fb2e6}
+body[data-vibe="sunny"]:not(.playing){--ice:#ffd45a}
+body[data-vibe="candy"]{--panel:#5a3558;--line:#f0a8c8}
+body[data-vibe="candy"]:not(.playing){--ice:#a9f0dc}
+body[data-vibe="ocean"]{--panel:#0f4454;--line:#58c4d2}
+body[data-vibe="ocean"]:not(.playing){--ice:#ffb59c}
+body[data-vibe="sunset"]{--panel:#4b2a48;--line:#ee9a68}
+body[data-vibe="sunset"]:not(.playing){--ice:#ffd08a}
+body[data-vibe="forest"]{--panel:#26452f;--line:#86c07c}
+body[data-vibe="forest"]:not(.playing){--ice:#fff0b0}
+body[data-vibe="lofi"]{--panel:#1d2146;--line:#6f7cc4}
+body[data-vibe="lofi"]:not(.playing){--ice:#ffcf88}
+body[data-vibe="calm"]{--panel:#353b48;--line:#a9b2c0}
+body[data-vibe="calm"]:not(.playing){--ice:#ffdba4}
+body[data-vibe="space"]{--panel:#13103a;--line:#6c5bb0}
+.card,dialog,.icon,#pause,.info,.second,#toast,section>.row{background:color-mix(in srgb,var(--panel) 93%,transparent);border-color:var(--line)}
+.card,dialog{border-radius:12px}.icon,#pause{border-radius:9px}
+.row,.tab,.skybox,.sky,.drop,.pick{background:color-mix(in srgb,var(--panel) 72%,#000)}
+.tab,.skybox,.drop{border-color:var(--line)}.tab.on{background:var(--ice)}
+.sky.on,.card.selected{background:color-mix(in srgb,var(--panel) 82%,var(--line))}
+/* a dark plate keeps the numbers readable on bright skies */
+#clock,#loot,#points,#level,#ability{background:color-mix(in srgb,var(--panel) 82%,transparent);border-radius:9px}
+#clock,#points{padding:7px 14px}#loot{padding:3px 12px}
+/* menus over bright skies: no dark cloud, small text sits on plates */
+body:not([data-vibe=space],[data-vibe=lofi],.stall) main:before{background:radial-gradient(ellipse at 50% 55%,color-mix(in srgb,var(--panel) 34%,transparent),transparent 62%)}
+body:not(.playing) #best,.edition,.tag,.steps,.link,main>.hint:not(.for-stall),section>.hint{background:color-mix(in srgb,var(--panel) 84%,transparent);border-radius:9px;text-shadow:none}
+body:not(.playing) #best{padding:7px 14px}
+.edition{padding:.35em .9em}.tag{padding:.5em 1em}.steps{padding:.45em 1em;color:#d5d9ee}.steps li+li:before{color:var(--line)}
+.link{padding:.55em 1em}.more{gap:8px}
+main>.hint:not(.for-stall){left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:96vw;padding:5px 14px}section>.hint{padding:5px 14px}
+dialog .link{background:none}
+section h1,section h2{text-shadow:0 3px 0 var(--panel),0 0 2px var(--panel),0 0 14px var(--panel)}
+.cap,kbd{background:color-mix(in srgb,var(--panel) 60%,var(--line));border-color:var(--line)}
+.more .link{padding:.45em .8em;border-radius:7px}section:has(>.mascot){padding-bottom:5.5svh}
+section:has(>.mascot) :is(.edition,.tag){margin-top:calc(var(--unit)*1.1);margin-bottom:0}section:has(>.mascot) .big{margin-top:calc(var(--unit)*2.2)}section:has(>.mascot)>.row{margin-top:calc(var(--unit)*2.2)}.more{margin-top:calc(var(--unit)*1.6)}
+body:not([data-vibe=space],[data-vibe=lofi]) section:has(>.grid)>h1{color:var(--panel);text-shadow:0 2px 0 #ffffffa6}
+#count,#clock,#points{white-space:nowrap}
+@media(max-width:740px) and (orientation:portrait){.more{gap:5px}.more .link{padding:.5em .55em;font-size:13px}#clock,#points{padding:6px 8px}#loot{padding:2px 7px}}
+@media(max-height:520px){section:has(>.mascot){padding-bottom:26px}.more .link{padding:2px 8px}body:not(.playing) #best{padding:3px 10px}.steps{padding:2px 10px}.link{padding:3px 10px}}
+/* stall screen in the colour of the vibe */
+.stall:not([data-vibe=space]) main:before{background:linear-gradient(90deg,color-mix(in srgb,var(--panel) 92%,transparent),color-mix(in srgb,var(--panel) 74%,transparent) 34%,transparent 60%)}
+@media(max-width:740px) and (orientation:portrait){.stall:not([data-vibe=space]) main:before{background:linear-gradient(color-mix(in srgb,var(--panel) 92%,transparent),color-mix(in srgb,var(--panel) 74%,transparent) 44%,transparent 64%)}}
+main>.hint.for-stall{text-shadow:0 3px 0 var(--panel),0 0 3px var(--panel),0 0 16px var(--panel)}
+main>.hint.for-stall{right:auto;left:68vw;transform:translateX(-50%);width:max-content;max-width:94vw;padding:.3em .8em;border-radius:12px;background:color-mix(in srgb,var(--panel) 78%,transparent)}
+@media(max-width:740px) and (orientation:portrait){main>.hint.for-stall{left:50%;font-size:6vw}}

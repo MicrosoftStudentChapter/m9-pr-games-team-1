@@ -7,7 +7,7 @@ const RADAR=5.5;
 function game(tag,settings={}){
  const {run,reseed}=load({tag});
  if(!tag)for(const [k,v] of Object.entries(settings))run(`settings.${k}=${JSON.stringify(v)}`);
- const g=run('({tick,dirs,graph,field,distance,heroes,difficulty,activate,steer,begin(t,n,day){level=n;round=fresh(t,day);state="READY_COUNTDOWN";return round},get state(){return state}})');
+ const g=run('({tick,dirs,graph,field,distance,heroes,powers:typeof powers==="undefined"?null:powers,difficulty,activate,steer,begin(t,n,day){level=n;round=fresh(t,day);state="READY_COUNTDOWN";return round},get state(){return state}})');
  g.reseed=reseed;g.old=!!tag;return g
 }
 function play(g,type,level,seed,{slip=SLIP,lag=LAG,watch}={}){

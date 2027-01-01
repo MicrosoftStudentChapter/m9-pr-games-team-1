@@ -476,3 +476,104 @@ const decorModels=(()=>{
  ]);
  return {gate,pillar,rock,lantern,banner,crystal,plant,depth}
 })();
+// The calm style for the bright arenas: round friendly things from small pixels, coloured by the arena. Same sizes and places as the models above.
+const decorCalm=(()=>{
+ const U=.055,mix=(a,b,k)=>'#'+new THREE.Color(a).lerp(new THREE.Color(b),k).getHexString();
+ // leaf and flower are the one accent of an arena, everything else comes from its own colours
+ const accents={park:['#7cc45f','#ffd24d'],sweets:['#86d3b4','#ff9fc0'],reef:['#5cc2a2','#ff9a80'],terrace:['#6f9a72','#ffd9b8'],garden:['#6fb35c','#fff0a8'],rooftop:['#568c9c','#ffc978'],porcelain:['#a8b8a4','#f0c987']};
+ const look=th=>{
+  const main=th.walls[0],[leaf,flower]=accents[th.id]||[mix('#7cc45f',main,.3),th.top],night=th.id==='rooftop';
+  const light=mix(th.tops[0],night?'#aab4e0':'#ffffff',night?.75:.45);
+  return{main,second:th.caps[1]||th.caps[0],cap:th.caps[0],light,shade:mix(light,main,.3),deep:mix(main,th.floor,.45),leaf,flower,leafLight:mix(leaf,'#fff4b0',.2),leafDark:mix(leaf,th.floor,.2),petal:mix(flower,'#ffffff',.55),lamp:'#ffbe5c'}
+ };
+ function kit(th){
+  const k={...look(th),cells:new Map(),parts:[],
+   // pixel at a whole place, later ones replace earlier ones
+   dot:(x,y,z,c,shine=0)=>k.cells.set(x+','+y+','+z,[x,y,z,c,shine]),
+   slab(x0,x1,y0,y1,z0,z1,c,round=0,shine=0){for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)for(let z=z0;z<=z1;z++)if(!round||(x>x0&&x<x1)||(z>z0&&z<z1))k.dot(x,y,z,c,shine)},
+   round(cx,cy,cz,rx,ry,rz,f,low=-1e9){for(let x=Math.ceil(cx-rx);x<=cx+rx;x++)for(let y=Math.ceil(cy-ry);y<=cy+ry;y++)for(let z=Math.ceil(cz-rz);z<=cz+rz;z++)
+    if(y>=low&&((x-cx)/(rx+.3))**2+((y-cy)/(ry+.3))**2+((z-cz)/(rz+.3))**2<=1)k.dot(x,y,z,...[].concat(f(x-cx,y-cy,z-cz)))},
+   // leaves in three even layers, light from above
+   leaves:r=>(x,y)=>y>r*.45?k.leafLight:y<-r*.45?k.leafDark:k.leaf,
+   flowerAt(x,y,z){for(const [a,b] of [[0,0],[1,0],[-1,0],[0,1],[0,-1]])k.dot(x+a,y,z+b,a||b?k.flower:k.petal)},
+   box:(w,h,d,x,y,z,c,shine=0)=>k.parts.push([geo,w,h,d,x,y,z,c,shine]),
+   done(u=U,dx=0,dz=0){
+    if(k.cells.size)k.parts.push([voxels([...k.cells.values()],u),1,1,1,dx,u/2,dz,null]);
+    const g=bake(k.parts),{normal:n,color:c,emit:e}=g.attributes;for(const p of k.parts)if(p[0]!==geo)p[0].dispose();
+    for(let i=0;i<c.count;i++){
+     const y=n.getY(i),f=e.getX(i)>.3?.62:y>.5?1.06:y<-.5?.72:Math.abs(n.getX(i))>.5?.86:.95;
+     c.setXYZ(i,Math.min(1,c.getX(i)*f),Math.min(1,c.getY(i)*f),Math.min(1,c.getZ(i)*f))
+    }
+    return g
+   }};
+  return k
+ }
+ const both=f=>{for(const s of [-1,1])f(s)};
+ return{
+  // soft arch in two colours, a few leaves and flowers on the shoulders
+  gate(th){
+   const k=kit(th),u=.06;
+   for(let x=-15;x<=15;x++)for(let y=0;y<41;y++){
+    const a=Math.abs(x),h=y+.5-26,r=h>0?Math.hypot(a,h):a; // the round part starts at 1.56
+    const leg=y<19&&a>=7&&a<=8,post=y>=18&&h<=0&&a>=8&&a<=12,bow=h>0&&r>=7.6&&r<=12.5;
+    if(!leg&&!post&&!bow)continue;
+    const part=h>0?Math.floor(Math.atan2(h,a)/Math.PI*10):-1,edge=bow?r>11.5||r<8.6:0,foot=y>=18&&y<20;
+    for(let z=leg?-2:-3;z<=(leg?2:3);z++){
+     if(!leg&&Math.abs(z)===3&&edge)continue; // rounded rim
+     k.dot(x,y,z,leg||foot?k.shade:part%2===0?k.cap:k.light)
+    }
+   }
+   both(s=>{for(const [x,y] of [[12,30],[10,34]])k.round(s*x,y,0,2,1.6,3,k.leaves(1.6));k.flowerAt(s*10,36,0);for(const z of [-3,3])for(const [x,y] of [[0,0],[1,0],[-1,0],[0,1],[0,-1]])k.dot(s*12+x,31+y,z+Math.sign(z),x||y?k.flower:k.petal)});
+   return k.done(u)
+  },
+  // round tree in a pot
+  pillar(th){
+   const k=kit(th);
+   k.slab(-3,3,0,2,-3,3,k.light,1);k.slab(-4,4,3,4,-4,4,k.cap,1);k.slab(-3,3,4,4,-3,3,k.deep,1);k.slab(0,0,5,7,0,0,k.shade);k.slab(-1,1,5,5,0,0,k.leafDark);
+   k.round(0,12,0,5,5,5,k.leaves(5));
+   for(const [x,z] of [[0,5],[5,0],[0,-5],[-5,0]]){const s=Math.sign(x),t=Math.sign(z);k.dot(x+s,12,z+t,k.petal);for(const i of [-1,1]){k.dot(x+s,12+i,z+t,k.flower);k.dot(x+s+(z?i:0),12,z+t+(x?i:0),k.flower)}}
+   k.flowerAt(0,18,0);return k.done(.052)
+  },
+  // smooth pebbles, or three stones on top of each other
+  rock(th,v){
+   const k=kit(th),a=mix(k.light,k.main,.18),b=mix(k.light,k.deep,.28),stone=c=>(x,y)=>y>0?mix(c,'#ffffff',.2):c;
+   if(v){k.round(0,1,0,6,2,5,stone(b),0);k.round(0,5,0,4,1.4,4,stone(a));k.round(0,8,0,2.6,1,2.6,stone(k.cap))}
+   else{k.round(0,1,-1,5,3,4,stone(a),0);k.round(-5,0,3,2.4,2,2.4,stone(b),0);k.round(5,0,3,2.4,2,2.4,stone(k.cap),0)}
+   return k.done()
+  },
+  // small lamp post with a warm round light
+  lantern(th){
+   const k=kit(th),post=mix(k.deep,k.light,.12);
+   k.slab(-2,2,0,1,-2,2,k.light,1);k.slab(-1,1,2,2,-1,1,post,1);k.slab(0,0,3,10,0,0,post);k.slab(-1,1,10,10,-1,1,post,1);
+   k.round(0,13,0,2.4,2.4,2.4,(x,y)=>[y>1?'#ffdc94':k.lamp,1.25]);k.slab(-1,1,16,16,-1,1,post,1);k.dot(0,17,0,post);return k.done()
+  },
+  // little flag with a round end and one flower
+  banner(th){
+   const k=kit(th),u=.048,cut=[8,10,11,11,11,11,11,10,8],sign=['..f..','.fff.','ffpff','.fff.','..f..'];
+   k.box(.48,.035,.04,0,.012,.04,k.light);both(s=>k.box(.045,.055,.055,s*.25,.012,.04,k.flower));
+   cut.forEach((n,i)=>{const x=(i-4)*u,rim=i===0||i===8;k.box(u,(n-1)*u,.02,x,-(n-1)*u/2,.03,rim?k.cap:k.light,.1);k.box(u,u,.02,x,-(n-.5)*u,.03,k.cap,.1)});
+   sign.forEach((row,j)=>[...row].forEach((c,i)=>{if(c!=='.')k.box(u,u,.012,(i-2)*u,-(j+2.5)*u,.042,c==='p'?k.petal:k.flower,.15)}));
+   return k.done()
+  },
+  // low round bush full of flowers
+  crystal(th){
+   const k=kit(th);k.round(0,1,0,5,4,5,k.leaves(4),0);
+   k.flowerAt(0,6,0);for(const [x,z] of [[3,3],[-3,3],[3,-3],[-3,-3]]){k.dot(x,4,z,k.flower);k.dot(x,5,z,k.petal)}for(const [x,z] of [[0,5],[5,0],[0,-5],[-5,0]])k.dot(x*1.2,2,z*1.2,k.flower);
+   return k.done()
+  },
+  // flower box on the edge of a wall
+  plant(th,v){
+   const k=kit(th);
+   k.slab(-8,8,0,2,-2,2,k.light,1);k.slab(-8,8,3,3,-2,2,k.cap,1);
+   for(const x of v?[-5,0,5]:[-6,-3,0,3,6]){const r=v?2.4:1.6;k.round(x,v?5:4.6,0,r,r,2,k.leaves(r));const top=v?8:7,c=x%2?k.petal:k.flower;k.dot(x,top,0,c===k.petal?k.flower:k.petal);for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]])k.dot(x+a,top,b,c)}
+   return k.done(U,0,-.2)
+  },
+  // wall depth: a soft frame, or a round window in it
+  depth(th,v){
+   const k=kit(th),b=k.box;
+   if(!v){b(.86,.06,.04,0,.89,.02,k.light);b(.86,.06,.04,0,.09,.02,k.light);both(s=>b(.06,.76,.04,s*.4,.49,.02,k.light));both(s=>b(.05,.05,.04,s*.345,.835,.02,k.light));both(s=>b(.05,.05,.04,s*.345,.145,.02,k.light))}
+   else{const u=.06;for(let x=-4;x<=4;x++)for(let y=-4;y<=4;y++){const r=Math.hypot(x,y);if(r<4.5)b(u,u,r>3.2?.05:.02,x*u,.48+y*u,r>3.2?.025:.01,r>3.2?k.light:y>0?k.cap:k.main)}}
+   return k.done()
+  }
+ }
+})();

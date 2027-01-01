@@ -2,7 +2,7 @@
  "name":"space-runners",
  "private":true,
  "scripts":{
-  "test":"node --test tests/rules.test.js tests/audio.test.js tests/signup.test.js tests/decor.test.js",
+  "test":"node --test tests/rules.test.js tests/audio.test.js tests/signup.test.js tests/decor.test.js tests/arenas.test.js",
   "balance":"node tests/balance.js"
  }
 }

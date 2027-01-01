@@ -58,7 +58,7 @@ test('never more than one crystal exists, the next one leaves when it is taken',
  }
 });
 test('nine crystals fit easily in sixty seconds for the slowest runner',()=>{
- const {run}=load(),slow=Math.min(...run('roster').map(i=>run('heroes')[i][3]));
+ const {run}=load(),slow=Math.min(...run('abilities').map(i=>run('powers')[i][2]));
  for(let i=0;i<150;i++){
   const r=run('round=fresh(1)');let tiles=0;
   for(let k=0;k<9;k++){run('launch(round)');const n=r.flights.pop().n;tiles+=run('field')(r.p.n)[n];r.p.n=n}
@@ -136,7 +136,7 @@ test('touching a guardian ends the round, also head on at full speed',()=>{
 });
 test('any keys at any time: no jumps, no wall clipping',()=>{
  for(let seed=1;seed<=12;seed++){
-  const {run,r}=playing(seed,1+seed%3),steer=run('steer'),p=r.p,paths=run('paths'),id=run('id'),top=run('heroes')[p.type][3]*1.62*STEP*1.5;
+  const {run,r}=playing(seed,1+seed%3),steer=run('steer'),p=r.p,paths=run('paths'),id=run('id'),top=run('powers')[p.type][2]*1.62*STEP*1.5;
   let x=p.x,y=p.y,k=seed;
   for(let i=0;i<4000;i++){
    k=(k*1103515245+12345)%2147483648;
@@ -388,12 +388,16 @@ test('difficulty rises with time and rounds, then stops',()=>{
  }
  assert.deepEqual({...at(60,8)},{...at(60,50)});
  // Even at the cap every runner can outrun a guardian.
- for(const type of run('roster'))assert.ok(run('heroes')[type][3]>at(60,50).speed);
+ for(const type of run('abilities'))assert.ok(run('powers')[type][2]>at(60,50).speed);
  // The HUD asks without a round number.
  run('round=fresh(1);round.level=8');assert.equal(at(35).level,3)
 });
-test('the roster is Cyber, Glitch and Shadow, without Classic',()=>{
- const {run}=load();assert.deepEqual([...run('roster')].map(i=>run('heroes')[i][0]),['Cyber','Glitch','Shadow'])
+test('five characters, three abilities, and any of them together',()=>{
+ const {run}=load(),heroes=run('heroes'),names=[...run('roster')].map(i=>heroes[i][0]);
+ assert.deepEqual(names,['Cyber','Glitch','Shadow','Blaze','Volt']);assert.equal(new Set([...run('roster')].map(i=>heroes[i][1])).size,5);
+ assert.deepEqual([...run('abilities')].map(i=>run('powers')[i][0]),['Swift','Boost','Phase']);
+ for(const i of run('roster'))assert.ok(run('abilities').includes(heroes[i][3]));
+ for(const hero of run('roster'))for(const type of run('abilities')){const p=run(`fresh(${type},undefined,${hero}).p`);assert.equal(p.type,type);assert.equal(p.hero,hero)}
 });
 test('a long stutter does not play on unseen',()=>{
  const {run,r}=playing();run('frame(0);frame(1500)');assert.ok(r.time<=.26)

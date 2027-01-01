@@ -2,9 +2,9 @@
 // g holds the game's own functions. seen are the guardians it knows of. blind ignores them.
 // Returns the directions from here on and whether the ability would help now.
 function planRoute(g,r,seen,{blind=false,old=false,steady=1.5}={}){
- const {graph,field,distance,heroes,difficulty}=g,p=r.p;
+ const {graph,field,distance,heroes,powers,difficulty}=g,p=r.p;
  const foes=seen.map(e=>({guess:e.guess??1,cost:field(e.next??e.n),lead:e.next==null?0:1-e.progress}));
- const speed=heroes[p.type][3]*(p.type===2&&p.active?1.62:1),pace=difficulty(r.time,r.level).speed;
+ const speed=(powers?powers[p.type][2]:heroes[p.type][3])*(p.type===2&&p.active?1.62:1),pace=difficulty(r.time,r.level).speed;
  const near=Math.min(...seen.map(e=>distance(e,p)));
  const bold=blind||p.type===3&&p.active>.5||p.safe>.5;
  const worth=new Map([...r.gems,...r.flights.map(f=>f.n)].map(n=>[n,100]));
@@ -47,10 +47,11 @@ function turnAhead(graph,p,route){
  for(let k=1;k<i;k++){if(graph[n][route[i]]!=null)return null;n=graph[n][route[0]]}
  return route[i]
 }
-const demoGame={graph,field,distance,heroes,difficulty};
+const demoGame={graph,field,distance,heroes,powers,difficulty};
 let demoWait=0,demoTaken=0;
 function newDemo(){
- round=fresh(sample(roster));round.level=1;round.ready=0;round.tries=1;demoWait=demoTaken=0;launch(round)
+ if(typeof rollStage==='function')rollStage();
+ const h=sample(roster);round=fresh(heroes[h][3],undefined,h);round.level=1;round.ready=0;round.tries=1;demoWait=demoTaken=0;launch(round)
 }
 // A round that plays itself behind the stall screen. Saves nothing and makes no sound.
 function startDemo(){state='DEMO';newDemo()}
