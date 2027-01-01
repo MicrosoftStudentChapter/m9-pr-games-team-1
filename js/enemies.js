@@ -23,9 +23,11 @@ function modeAt(t,n){
  return phase<3&&t-phase*phaseLength(n)<[4.5,3.5,2.5][phase]-levelSteps(n)*.15?'scatter':'chase'
 }
 // one corner each: chaser, ambusher, flanker, crystal guard. the prowler stays in the middle
-// the second five wait in the middle of the sides and of the map
+// the second five wait in the middle of the sides and of the map, the last ten in between
 const homes=[()=>[cols-2,1],()=>[1,1],()=>[cols-2,rows-2],()=>[1,rows-2],()=>[(cols-1)/2,(rows-1)/2],
- ()=>[cols-2,(rows-1)/2],()=>[(cols-1)/2,1],()=>[(cols-1)/2,rows-2],()=>[1,(rows-1)/2],()=>[(cols-1)/4,(rows-1)/2]];
+ ()=>[cols-2,(rows-1)/2],()=>[(cols-1)/2,1],()=>[(cols-1)/2,rows-2],()=>[1,(rows-1)/2],()=>[(cols-1)/4,(rows-1)/2],
+ ...[[3,2],[1,0],[3,4],[3,0],[1,4],[1,1],[3,3],[3,1],[1,3],[2,1]].map(([x,y])=>()=>[(cols-1)*x/4,(rows-1)*y/4])];
+const mostGuards=homes.length;
 const homeOf=slot=>{const [x,y]=homes[slot](),n=id(x,y);return slot===4||slot>8?nearestPath(x,y):paths.has(n)?n:nearestPath(...point(n))};
 // more guardians on a bigger map and on a higher difficulty: easy, normal, hard, insane
 const guardTable={normal:[2,3,4,5],big:[5,6,7,8],huge:[7,8,9,10]};
@@ -33,7 +35,7 @@ const guardTable={normal:[2,3,4,5],big:[5,6,7,8],huge:[7,8,9,10]};
 function guardCount(size='normal',hard='normal'){
  if(state==='DEMO')return 3;
  const own=Math.round(setting('guards'));
- return own?Math.max(2,Math.min(10,own)):guardTable[size][Object.keys(difficulties).indexOf(hard)]
+ return own?Math.max(2,Math.min(mostGuards,own)):guardTable[size][Object.keys(difficulties).indexOf(hard)]
 }
 // 20 looks, drawn in js3d/ghosts.js and js3d/more-ghosts.js. The look has nothing to do with how one plays
 const guardianLooks=[['METEOR','#ff8a3d'],['BUG','#5b7bff'],['OCTO','#e45cf0'],['SLIME','#6bea62'],['SAUCER','#ffe14d'],

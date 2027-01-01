@@ -18,17 +18,17 @@ test('the maze is always one connected piece with no dead ends',()=>{
   for(const n in graph)assert.ok(graph[n].filter(v=>v!=null).length>=2)
  }
 });
-test('2 to 10 guardians start far from the runner and from each other',()=>{
+test('2 to 20 guardians start far from the runner and from each other',()=>{
  const {run}=load();assert.equal(run('fresh(1).foes.length'),3);
- for(let i=0;i<270;i++){
-  const n=2+i%9;run(`settings.mapSize='${['normal','big','huge'][i/9%3|0]}'`);run('settings.guards='+n);
+ for(let i=0;i<399;i++){
+  const n=2+i%19;run(`settings.mapSize='${['normal','big','huge'][i/19%3|0]}'`);run('settings.guards='+n);
   const r=run('fresh(1)'),far=run('field')(r.p.n);
   assert.equal(r.foes.length,n);assert.equal(new Set(r.foes.map(e=>e.n)).size,n);
   for(const e of r.foes)assert.ok(far[e.n]>=13)
  }
 });
 test('a wrong number of guardians in the browser storage does no harm',()=>{
- const {run}=load();for(const [v,n] of [['99',10],['0',3],['"x"',3],['null',3],['1',2]]){run('settings.guards='+v);assert.equal(run('fresh(1).foes.length'),n,v)}
+ const {run}=load();for(const [v,n] of [['99',20],['0',3],['"x"',3],['null',3],['1',2]]){run('settings.guards='+v);assert.equal(run('fresh(1).foes.length'),n,v)}
 });
 test('crystals land away from the runner, the guardians, the shield and earlier crystals',()=>{
  const {run}=load(),distance=run('distance'),actor=run('actor');
@@ -695,6 +695,14 @@ test('twenty looks: no two alike in a round, a new mix every try, the switch kee
  for(let i=0;i<60;i++){const looks=[...run('fresh(1).foes.map(e=>e.look)')];assert.equal(new Set(looks).size,10);for(const l of looks){assert.ok(l>=0&&l<20);seen.add(l)}mixes.add(looks.join())}
  assert.equal(seen.size,20);assert.ok(mixes.size>58);
  run('settings.guardMix=false');assert.deepEqual([...run('fresh(1).foes.map(e=>e.look)')],[0,1,2,3,4,5,6,7,8,9])
+});
+test('all twenty at once: everyone is different and can walk, on every map size',()=>{
+ for(const size of ['normal','big','huge']){
+  const {run}=load({seed:5});run(`settings.guards=20;settings.mapSize='${size}';round=fresh(1);state='PLAYING';collision=()=>{}`);
+  assert.equal(new Set(run('round.foes.map(e=>e.look)')).size,20);
+  const from=[...run('round.foes.map(e=>e.n)')];for(let i=0;i<300;i++)run('for(const e of round.foes)advanceEnemy(e,round,1/60);round.time+=1/60');
+  assert.ok([...run('round.foes.map(e=>e.n)')].filter((n,i)=>n!==from[i]).length>15,size)
+ }
 });
 test('the mix does not change the map of the day',()=>{
  const look=mix=>{const {run}=load({seed:mix?3:9});run(`settings.maze='daily';settings.guardMix=${mix};round=fresh(1,new Date(2027,0,30));launch(round)`);return run('JSON.stringify([[...paths],round.p.n,round.foes.map(e=>e.n),[...round.used],round.shield])')};

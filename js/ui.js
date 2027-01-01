@@ -186,7 +186,7 @@ function extras(r){
  $('#beat').style.opacity=state!=='PLAYING'?0:calm.matches?(r.danger||0)*.6:Math.min(1,(r.beat||0)+(r.danger||0)*.3);
  document.body.classList.toggle('replay',inReplay())
 }
-const actions={power:pickPower,next:nextPage,runners:()=>select(),tab:(_,b)=>openTab(b.dataset.tab),arenas:()=>stagePage('arena'),vibes:()=>stagePage('vibe'),shuffle(){shuffleStage();showFeatures();toast(skyNow().name+' · '+arenaNow().name)},admin:()=>openAdmin(),play:()=>askVisitor(select),info,menu,pick,begin,again,skies:()=>stagePage('sky'),skyuse:useSky,skyback:stageBack,drop:(_,b)=>openDrop(b),style:(_,b)=>useStyle(b.dataset.v),
+const actions={power:pickPower,next:nextPage,runners:()=>select(),tab:(_,b)=>openTab(b.dataset.tab),arenas:()=>stagePage('arena'),vibes:()=>stagePage('vibe'),shuffle(){shuffleStage();showFeatures();toast(skyNow().name+' · '+arenaNow().name)},admin:()=>openAdmin(),play:()=>askVisitor(select),info,menu,pick,begin,again,skies:()=>stagePage('sky'),skyuse:useSky,skyback:stageBack,drop:(_,b)=>openDrop(b),style:(_,b)=>useChoice(b.dataset.for,b.dataset.i),
  // a second press lands on APPLY
  sky(_,b){markSky(b);if(!document.body.classList.contains('pointer'))dialog.querySelector('.primary').focus({preventScroll:true})},
  features:()=>features(),help,pause,resume,close:closeBox,sound:audioSettings,best:board,

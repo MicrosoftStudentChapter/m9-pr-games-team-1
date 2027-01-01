@@ -7,7 +7,7 @@ const featureGroups={
  Elements:[],
  Characters:[['pickPower','Choose the ability'],['heroDetail','Detailed characters'],['heroCute','Cute characters'],['heroLight','Light around the runner'],['foeDetail','Detailed guardians'],['foeCute','Cute guardians'],['foeLight','Bright edge on guardians'],['aura','Red guardian light']],
  Feel:[['coins','Coins on the corners'],['floorGlow','Floor lights up behind you'],['popWave','Wave of light on pickup'],['popBits','Pop and sparkles'],['ribbon','Ribbon behind the runner'],['bounce','Bouncy running'],['softCamera','Gliding camera']],
- Game:[['difficulty','Difficulty',Object.entries(difficulties).map(([k,d])=>[k,d.name])],['mapSize','Map size',Object.keys(mapSizes).map(k=>[k,k.toUpperCase()])],['twins','Two crystals on bigger maps'],['laterFog','More fog in later rounds'],['guards','Guardians',[['auto','AUTO'],...[2,3,4,5,6,7,8,9,10].map(n=>[n,String(n)])]],['guardMix','New guardians every try'],['maze','Maze',[['daily','DAILY'],['random','RANDOM']]],['mapStyle','Kind of map',[['mix','MIX'],...Object.entries(mapNames)]],['motion','Movement',[['first','FIRST'],['second','VERSION 2']]],['shake','Camera shake'],['vibration','Vibration']],
+ Game:[['difficulty','Difficulty',Object.entries(difficulties).map(([k,d])=>[k,d.name])],['mapSize','Map size',Object.keys(mapSizes).map(k=>[k,k.toUpperCase()])],['twins','Two crystals on bigger maps'],['laterFog','More fog in later rounds'],['guards','Guardians',[['auto','AUTO'],...Array.from({length:mostGuards-1},(_,i)=>[i+2,String(i+2)])]],['guardMix','New guardians every try'],['maze','Maze',[['daily','DAILY'],['random','RANDOM']]],['mapStyle','Kind of map',[['mix','MIX'],...Object.entries(mapNames)]],['motion','Movement',[['first','FIRST'],['second','VERSION 2']]],['shake','Camera shake'],['vibration','Vibration']],
  Map:[['map','Style',mapStyles],['mapEnemies','Show enemies'],['mapCrystals','Show crystals'],['mapRotate','Rotate with runner'],['mapLook','Map look',[['pixel','PIXEL'],['smooth','SMOOTH']]]],
  System:[['fov','Field of view',[['normal','NORMAL'],['wide','WIDE'],['ultra','ULTRA']]],['quality','Graphics',[['high','HIGH'],['low','LOW']]],['music','Music'],['sfx','Sound effects']]
 };
@@ -34,7 +34,7 @@ function changeFeature(k,step){
 }
 const featureRow=([k,name])=>'<button class="row" data-do="set" data-k="'+k+'"><span>'+name+'</span><span class="opts">'+choicesOf(k).map(([,t],i)=>'<i data-v="'+i+'">'+t+'</i>').join('')+'</span></button>';
 let tabNow='Stage';
-const tabRows=name=>name==='Stage'?skyBox()+featureGroups.Stage.map(featureRow).join('')+'<button class="row jump" data-do="shuffle"><span>Shuffle the stage now</span><span class="opts"><b>&#8635;</b></span></button>':name==='Elements'?decorRows():featureGroups[name].map(featureRow).join('');
+const tabRows=name=>name==='Stage'?skyBox()+featureGroups.Stage.map(featureRow).join('')+'<button class="row jump" data-do="shuffle"><span>Shuffle the stage now</span><span class="opts"><b>&#8635;</b></span></button>':name==='Elements'?decorRows():featureGroups[name].map(f=>f[0]==='guards'?choiceBox(f):featureRow(f)).join('');
 function showFeatures(){
  document.querySelectorAll('.row[data-k]').forEach(row=>{
   const k=row.dataset.k,list=choicesOf(k),i=list.findIndex(([v])=>v===featureValue(k));
@@ -42,7 +42,7 @@ function showFeatures(){
   row.setAttribute('aria-label',row.firstChild.textContent+': '+(list[i]?.[1]||''));
   row.classList.toggle('dim',k==='mapRotate'?setting('map')!=='radar':['twins','laterFog'].includes(k)?setting('mapSize')==='normal':['mapEnemies','mapCrystals','mapLook'].includes(k)?setting('map')==='off':/^decor./.test(k)&&!setting('decor'))
  });
- showSky();showDecor()
+ showSky();showChoices();showDecor()
 }
 // background and arena: a box with the current one, it opens a page with all of them
 const allSkies=()=>typeof skies==='undefined'?[]:skies;
@@ -97,24 +97,33 @@ function useSky(){
 }
 // design elements: everything at once, the style, and a list to switch each one
 const dropBox=(k,name,list)=>'<button class="drop" data-do="drop"'+(k?' data-k="'+k+'"':'')+' aria-expanded="false"><span>'+name+'</span><span><b></b> <i>&#9660;</i></span></button><div class="droplist" hidden>'+list+'</div>';
+// a list that opens, for a feature with many choices
+const choiceBox=([k,name,list])=>dropBox(k,name,list.map(([,t],i)=>'<button class="pick" data-do="style" data-for="'+k+'" data-i="'+i+'">'+t+'</button>').join(''));
+function showChoices(){
+ dialog.querySelectorAll('.drop[data-k]').forEach(box=>{
+  const k=box.dataset.k,list=choicesOf(k),now=Math.max(0,list.findIndex(([v])=>v===setting(k)));
+  // AUTO also says how many that is
+  box.querySelector('b').textContent=list[now][1]+(k==='guards'&&!now?' ('+guardTable[setting('mapSize')][Object.keys(difficulties).indexOf(setting('difficulty'))]+')':'');
+  box.nextElementSibling.querySelectorAll('.pick').forEach((b,i)=>{b.classList.toggle('on',i===now);b.setAttribute('aria-pressed',i===now)})
+ })
+}
 const decorRows=()=>'<div class="decor">'+featureRow(decorAll)+featureRow(decorTidy)
- +dropBox('decorStyle','Style',decorStyles[2].map(([v,name])=>'<button class="pick" data-do="style" data-v="'+v+'">'+name+'</button>').join(''))
+ +choiceBox(decorStyles)
  +dropBox('','Elements',decorList.map(featureRow).join(''))+'</div>';
 function showDecor(){
  const page=dialog.querySelector('.decor');if(!page)return;
  const [style,list]=page.querySelectorAll('.drop');
- style.querySelector('b').textContent=decorStyles[2].find(([v])=>v===setting('decorStyle'))?.[1]||decorStyles[2][0][1];
  list.querySelector('b').textContent=decorList.filter(([k])=>setting(k)).length+' OF '+decorList.length+' ON';
- for(const b of [style,list])b.classList.toggle('dim',!setting('decor'));
- page.querySelectorAll('.pick').forEach(b=>{const on=b.dataset.v===setting('decorStyle');b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)})
+ for(const b of [style,list])b.classList.toggle('dim',!setting('decor'))
 }
 // one list open at a time
 function openDrop(b){
  const open=b.getAttribute('aria-expanded')!=='true';
  dialog.querySelectorAll('.drop').forEach(d=>{const on=d===b&&open;d.setAttribute('aria-expanded',on);d.nextElementSibling.hidden=!on});
+ if(open)b.nextElementSibling.scrollIntoView({block:'nearest'});
  b.scrollIntoView({block:'nearest'})
 }
-function useStyle(v){setFeature('decorStyle',v);const b=dialog.querySelector('.drop');openDrop(b);b.focus({preventScroll:true})}
+function useChoice(k,i){setFeature(k,choicesOf(k)[i][0]);const b=dialog.querySelector('.drop[data-k='+k+']');openDrop(b);b.focus({preventScroll:true})}
 // the features page: tabs on top, the rows of one group below
 function features(tab){
  if(featureGroups[tab])tabNow=tab;

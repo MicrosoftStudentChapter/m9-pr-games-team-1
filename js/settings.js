@@ -12,7 +12,7 @@ const settingDefaults={
  twins:true,         // bigger maps: the same crystal in two places in the first rounds
  laterFog:true,      // bigger maps: thicker fog once there is only one crystal
  difficulty:'normal',// 'easy', 'normal', 'hard' or 'insane', see difficulties in js/enemies.js. counts from the next round
- guards:'auto',      // how many guardians: 'auto' (from map size and difficulty, see guardTable in js/enemies.js) or 2 to 10. counts from the next round
+ guards:'auto',      // how many guardians: 'auto' (from map size and difficulty, see guardTable in js/enemies.js) or 2 to 20. counts from the next round
  guardMix:true,      // a new random mix of the 20 guardians every try, off = always the first ones
  vibration:true,     // controller vibration
  aura:true,          // red light around guardians

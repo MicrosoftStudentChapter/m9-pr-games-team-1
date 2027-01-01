@@ -40,10 +40,10 @@ const scenery=[];
 
 // Red light of the guardians. Every open tile stores how much light of guardian 1, 2 and 3
 // reaches it along the corridors (red, green, blue) and alpha marks open tiles.
-// Guardians 4 to 7 are in a second maze below the first, 8 to 10 in a third one, which is only read when there are so many.
-const mostFoes=10,spillData=new Uint8Array(W*H*12),spill=new THREE.DataTexture(spillData,W,H*3);
+// Guardians 4 to 7 are in a second maze below the first, 8 to 11 in a third one and so on. Only as many are read as there are guardians for.
+const mostFoes=mostGuards,spillMore=Math.ceil((mostFoes-3)/4),spillData=new Uint8Array(W*H*4*(1+spillMore)),spill=new THREE.DataTexture(spillData,W,H*(1+spillMore));
 // where the light of guardian i on tile n is kept
-const spillAt=(n,i)=>i<3?n*4+i:i<7?(n+W*H)*4+i-3:(n+W*H*2)*4+i-7;
+const spillAt=(n,i)=>i<3?n*4+i:(n+W*H*(1+(i-3>>2)))*4+(i-3&3);
 const shared={
  spill:{value:spill},foes:{value:Array.from({length:mostFoes},()=>new THREE.Vector3())},foeCount:{value:0},aura:{value:0},
  lampOn:{value:.8},day:{value:0},shade:{value:new THREE.Color()},clock:{value:0},high:{value:1},thick:{value:0},mist:{value:new THREE.Vector2(10,36)},focus:{value:new THREE.Vector2(12,8)},peek:{value:0},
@@ -116,7 +116,8 @@ float hole=smoothstep(1.,.7,a*a/.23+b*b/.6)*smoothstep(len-.1,len-.45,along)*pee
 if(hole>fract(dot(floor(gl_FragCoord.xy/2.),vec2(.754877,.569840))))discard;}
 #endif`;
 const pieceLight=`
-float open=1.;vec3 reach=vec3(0.),last=vec3(0.);vec4 more=vec4(0.);
+float open=1.;vec3 reach=vec3(0.);vec4 more[${spillMore}];int rest=foeCount/4; // (foeCount-3) in fours, rounded up
+for(int j=0;j<${spillMore};j++)more[j]=vec4(0.);
 #ifdef TILE
 vec2 q=vW.xz+vN.xz*.5;
 #else
@@ -126,13 +127,13 @@ vec2 q=vW.xz;
 for(int i=0;i<4;i++){
  vec2 o=vec2(float(i&1),float(i>>1)),k=mix(1.-f,f,o);ivec2 c=ivec2(b+o);
  if(c.x<0||c.y<0||c.x>${W-1}||c.y>${H-1})continue;
- vec4 s=texelFetch(spill,c,0);float g=k.x*k.y*s.a;reach+=s.rgb*g;more+=texelFetch(spill,c+ivec2(0,${H}),0)*g;sum+=g;
- if(foeCount>7)last+=texelFetch(spill,c+ivec2(0,${H*2}),0).rgb*g;
+ vec4 s=texelFetch(spill,c,0);float g=k.x*k.y*s.a;reach+=s.rgb*g;sum+=g;
+ for(int j=0;j<rest;j++)more[j]+=texelFetch(spill,c+ivec2(0,${H}*(j+1)),0)*g;
 }
-reach/=max(sum,.001);more/=max(sum,.001);last/=max(sum,.001);open=sum;}
+reach/=max(sum,.001);for(int j=0;j<rest;j++)more[j]/=max(sum,.001);open=sum;}
 float heat=0.,core=0.;
 if(aura>0.)for(int i=0;i<foeCount;i++){
- float r=i<3?reach[i]:i<7?more[i-3]:last[i-7];if(r<.004)continue;
+ float r=i<3?reach[i]:more[(i-3)/4][(i-3)%4];if(r<.004)continue;
  vec3 l=vec3(foes[i].x,.6,foes[i].z)-vW;float d=length(l.xz),side=.3+.9*max(dot(vN,normalize(l)),0.);
  float pool=1.7*exp(-d*d*1.5),wide=1.15*exp(-d*.24);
 #ifdef TILE
