@@ -78,14 +78,21 @@ function begin(){
  cut();pushed=null;rollStage();
  // same round again is one more try, a win or the menu starts from 1
  const tries=round?.level===level?round.tries+1:1;
- round=fresh(power,undefined,choice);round.tries=tries;state='READY_COUNTDOWN';page('',true);fx('count')
+ round=fresh(power,undefined,choice);round.tries=tries;state='READY_COUNTDOWN';page('',true);fx('count');tellTwins(round)
+}
+// what is new about the crystals on a bigger map, said once
+function tellTwins(r){
+ if(r.size==='normal'||r.tries>1||!setting('twins'))return;
+ const two=early(r);
+ if(two&&r.level===1)toast('TWIN CRYSTALS: TAKE EITHER ONE');
+ else if(!two&&(r.level===1||r.level===hardness(r).twins+1))toast('ONE CRYSTAL NOW'+(setting('fog')&&setting('laterFog')?', THICKER FOG':''))
 }
 // after a lost game: a new player starts at round 1, the same one tries again
 function again(){askVisitor(()=>{level=1;round=null;guest={};select()},begin)}
 function popup(title,content,kind=''){
  dialog.className=kind;dialog.innerHTML='<h2>'+title+'</h2>'+content;if(!dialog.open)dialog.showModal();navFocus();dialog.scrollTop=0
 }
-const rules='<p>Collect <strong>9 crystals</strong> in 60 seconds. One is out at a time, and each one thickens the fog.</p><p>The runner stops at walls, every corner needs a press. The guardians hunt you. <strong>One shield</strong> per round lasts 10 seconds and blocks one hit.</p><p>Quick crystals and slipping right past a guardian raise your <strong>multiplier</strong> up to ×5. Every corner has one coin for 10 extra points.</p><p>Choose one of five animals and one ability: <strong>Swift</strong> is always fast, <strong>Boost</strong> is a burst of speed, <strong>Phase</strong> runs right through guardians.</p>';
+const rules='<p>Collect <strong>9 crystals</strong> in 60 seconds. One is out at a time, and each one thickens the fog.</p><p>The runner stops at walls, every corner needs a press. The guardians hunt you. <strong>One shield</strong> per round lasts 10 seconds and blocks one hit.</p><p>Quick crystals and slipping right past a guardian raise your <strong>multiplier</strong> up to ×5. Every corner has one coin for 10 extra points.</p><p>On a <strong>bigger map</strong> the first rounds have each crystal in two places. Take either one. Later there is only one, in thicker fog. Map size and difficulty are in Features.</p><p>Choose one of five animals and one ability: <strong>Swift</strong> is always fast, <strong>Boost</strong> is a burst of speed, <strong>Phase</strong> runs right through guardians.</p>';
 function help(){popup('HOW TO PLAY',rules+hint('help')+primary('GOT IT','close'),'guide')}
 let before;
 function pause(){
@@ -112,7 +119,7 @@ function result(){
  if(typeof noteGame==='function')noteGame({score:round.score,crystals:round.taken,round:round.level,won:state==='WON'});
  const who=topFive(round)&&(firstName(visitor?.name)||'GUEST'),rank=who?addScore(who,visitor||guest):0;
  const win=state==='WON',late=!win&&round.time>=60;
- page('<h1 style="color:'+(win?'var(--ice)':'var(--pink)')+'">'+(win?'ROUND '+round.level+' CLEARED':late?'OUT OF TIME!':'THE PANIC GOT YOU!')+'</h1><b>'+pad(round.score)+'</b><p>'+(win?'ON':'ROUND '+round.level+' ·')+' TRY '+round.tries+'</p>'+(rank?'<p class="rank">'+esc(who)+' IS NUMBER '+rank+' IN THE TOP FIVE</p>':'')+'<p>CRYSTALS　'+round.taken+' / 9</p>'+pickedUp(round)+primary(win?'NEXT ROUND':'TRY AGAIN',win?'begin':'again')+link('Main menu','menu'),false,'result');
+ page('<h1 style="color:'+(win?'var(--ice)':'var(--pink)')+'">'+(win?'ROUND '+round.level+' CLEARED':late?'OUT OF TIME!':'THE PANIC GOT YOU!')+'</h1><b>'+pad(round.score)+'</b><p>'+(win?'ON':'ROUND '+round.level+' ·')+' TRY '+round.tries+(round.hard==='normal'?'':' · '+hardness(round).name)+'</p>'+(rank?'<p class="rank">'+esc(who)+' IS NUMBER '+rank+' IN THE TOP FIVE</p>':'')+'<p>CRYSTALS　'+round.taken+' / 9</p>'+pickedUp(round)+primary(win?'NEXT ROUND':'TRY AGAIN',win?'begin':'again')+link('Main menu','menu'),false,'result');
  screenEl.firstChild.className='result';
  // short wait so nobody skips this by mistake
  menuGuard=performance.now()+300;padRepeat=0;oldKeys=new Set(downKeys);

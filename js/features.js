@@ -7,7 +7,7 @@ const featureGroups={
  Elements:[],
  Characters:[['pickPower','Choose the ability'],['heroDetail','Detailed characters'],['heroCute','Cute characters'],['heroLight','Light around the runner'],['foeDetail','Detailed guardians'],['foeCute','Cute guardians'],['foeLight','Bright edge on guardians'],['aura','Red guardian light']],
  Feel:[['coins','Coins on the corners'],['floorGlow','Floor lights up behind you'],['popWave','Wave of light on pickup'],['popBits','Pop and sparkles'],['ribbon','Ribbon behind the runner'],['bounce','Bouncy running'],['softCamera','Gliding camera']],
- Game:[['guards','Guardians',[2,3,4,5].map(n=>[n,String(n)])],['maze','Maze',[['daily','DAILY'],['random','RANDOM']]],['mapStyle','Kind of map',[['mix','MIX'],...Object.entries(mapNames)]],['motion','Movement',[['first','FIRST'],['second','VERSION 2']]],['shake','Camera shake'],['vibration','Vibration']],
+ Game:[['difficulty','Difficulty',Object.entries(difficulties).map(([k,d])=>[k,d.name])],['mapSize','Map size',Object.keys(mapSizes).map(k=>[k,k.toUpperCase()])],['twins','Two crystals on bigger maps'],['laterFog','More fog in later rounds'],['guards','Guardians',[2,3,4,5].map(n=>[n,String(n)])],['maze','Maze',[['daily','DAILY'],['random','RANDOM']]],['mapStyle','Kind of map',[['mix','MIX'],...Object.entries(mapNames)]],['motion','Movement',[['first','FIRST'],['second','VERSION 2']]],['shake','Camera shake'],['vibration','Vibration']],
  Map:[['map','Style',mapStyles],['mapEnemies','Show enemies'],['mapCrystals','Show crystals'],['mapRotate','Rotate with runner'],['mapLook','Map look',[['pixel','PIXEL'],['smooth','SMOOTH']]]],
  System:[['fov','Field of view',[['normal','NORMAL'],['wide','WIDE'],['ultra','ULTRA']]],['quality','Graphics',[['high','HIGH'],['low','LOW']]],['music','Music'],['sfx','Sound effects']]
 };
@@ -25,7 +25,7 @@ function setFeature(k,v){
  else if(k==='sfx'){sfx=v;save(k,v);audioIcon()}
  else setSetting(k,v);
  if(k==='vibration'&&v)buzz('test');
- if(k==='guards'&&round&&state!=='DEMO')toast(v+' GUARDIANS FROM THE NEXT ROUND');
+ if(round&&state!=='DEMO'&&['guards','difficulty','mapSize'].includes(k))toast((k==='guards'?v+' GUARDIANS':k==='mapSize'?v.toUpperCase()+' MAP':difficulties[v].name)+' FROM THE NEXT ROUND');
  showFeatures()
 }
 function changeFeature(k,step){
@@ -40,7 +40,7 @@ function showFeatures(){
   const k=row.dataset.k,list=choicesOf(k),i=list.findIndex(([v])=>v===featureValue(k));
   row.querySelectorAll('i').forEach((el,j)=>el.classList.toggle('on',i===j));
   row.setAttribute('aria-label',row.firstChild.textContent+': '+(list[i]?.[1]||''));
-  row.classList.toggle('dim',k==='mapRotate'?setting('map')!=='radar':['mapEnemies','mapCrystals','mapLook'].includes(k)?setting('map')==='off':/^decor./.test(k)&&!setting('decor'))
+  row.classList.toggle('dim',k==='mapRotate'?setting('map')!=='radar':['twins','laterFog'].includes(k)?setting('mapSize')==='normal':['mapEnemies','mapCrystals','mapLook'].includes(k)?setting('map')==='off':/^decor./.test(k)&&!setting('decor'))
  });
  showSky();showDecor()
 }
