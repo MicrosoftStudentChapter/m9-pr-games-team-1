@@ -136,6 +136,16 @@ function carve(name=sample(Object.keys(maps)),size='normal'){
 }
 // every tile where the way bends or branches
 const bends=()=>[...paths].filter(n=>{const [e,s,w,north]=graph[n];return (e??w)!=null&&(s??north)!=null});
+// a few of these tiles, as far from each other as they can be. the first is next to a map corner
+function spreadOut(tiles,many){
+ const gap=(a,b)=>Math.hypot(a%W-b%W,(a/W|0)-(b/W|0)),left=[...tiles].sort((a,b)=>gap(a,0)-gap(b,0)||a-b),picked=left.splice(0,1);
+ while(picked.length<many&&left.length){
+  let best=0,most=-1;
+  left.forEach((n,i)=>{const d=Math.min(...picked.map(m=>gap(n,m)));if(d>most){most=d;best=i}});
+  picked.push(...left.splice(best,1))
+ }
+ return picked
+}
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 function actor(n,type){const [x,y]=point(n);return {x,y,n,type,next:null,d:0,moving:false,progress:0}}
 function travel(a,step,choose){

@@ -584,12 +584,24 @@ test('one coin on every corner and crossing, none in straight corridors or under
 });
 test('a coin is taken once, pays 10 points and leaves crystals and multiplier alone',()=>{
  const {run}=load();run(`round=fresh(1);state='PLAYING';advanceEnemy=()=>{};for(const e of round.foes)e.x=e.y=-50`);
- const r=run('round'),n=[...r.coins][0],all=r.coinsAll;
+ const r=run('round'),small=()=>[...r.coins].find(n=>!r.bigCoins.has(n)),n=small(),all=r.coinsAll;
  run(`round.p=Object.assign(actor(${n},1),{hero:1,wish:null,turned:null,sinceTurn:9,ox:0,oy:0,flash:0,shieldLeft:0,safe:0})`);
  run('takeCoins(round)');assert.equal(r.score,10);assert.equal(r.coinsGot,1);assert.equal(r.coins.size,all-1);
  run('takeCoins(round)');assert.equal(r.score,10);assert.equal(r.mult,1);assert.equal(r.taken,0);
- const m=[...r.coins][0];run(`settings.coins=false;[round.p.x,round.p.y]=point(${m});takeCoins(round)`);
+ const m=small();run(`settings.coins=false;[round.p.x,round.p.y]=point(${m});takeCoins(round)`);
  assert.equal(r.score,10);assert.ok(r.coins.has(m))
+});
+test('a few big coins, far apart, pay 20 points, or 10 when they are switched off',()=>{
+ for(const [size,many] of [['normal',4],['big',6],['huge',8]])for(let seed=1;seed<12;seed++){
+  const {run}=load({seed});run(`settings.mapSize='${size}'`);const r=run('fresh(1)'),big=[...r.bigCoins];
+  assert.equal(big.length,many);for(const n of big)assert.ok(r.coins.has(n));
+  const W=run('W'),gap=(a,b)=>Math.hypot(a%W-b%W,(a/W|0)-(b/W|0));
+  for(const a of big)for(const b of big)if(a!==b)assert.ok(gap(a,b)>=7,`${size} ${seed}: ${gap(a,b)}`)
+ }
+ const {run}=load();run(`round=fresh(1);state='PLAYING'`);const r=run('round'),[a,b]=r.bigCoins;
+ const take=n=>run(`[round.p.x,round.p.y]=point(${n});takeCoins(round)`);
+ take(a);assert.equal(r.score,20);assert.equal(r.coinScore,20);assert.equal(r.coinsGot,1);assert.equal(r.mult,1);
+ run('settings.bigCoins=false');take(b);assert.equal(r.score,30)
 });
 test('the floor remembers every tile the runner was on, and only those',()=>{
  const {run}=load();run(`round=fresh(1);state='PLAYING';advanceEnemy=()=>{};for(const e of round.foes)e.x=e.y=-50`);

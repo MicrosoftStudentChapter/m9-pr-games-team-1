@@ -79,7 +79,7 @@ function fx(key,v=1,foe){
  if(key==='step')return step();
  if(key==='warn')return warn(v,foe);
  if(key==='shield')return shieldUp();
- if(key==='coin'){tone(988,.06,.022,0,'triangle',988,echo);return tone(1319,.2,.026,.05,'triangle',1319,echo)}
+ if(key==='coin'){if(v>1)[784,1568,2093].forEach((f,i)=>tone(f,.24,.026,i*.06,'triangle',f,echo));tone(988,.06,.022,0,'triangle',988,echo);return tone(1319,.2,.026,.05,'triangle',1319,echo)}
  if(key==='bump'){tone(120,.1,.06,0,'sine',52);return noise(.06,.02,'lowpass',400)}
  if(key==='near'){noise(.28,.06,'bandpass',900,0,4200,echo);return tone(660,.2,.04,.05,'sine',1320,echo)}
  if(key==='shieldbreak')return shieldBreak();

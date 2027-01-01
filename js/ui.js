@@ -92,7 +92,7 @@ function again(){askVisitor(()=>{level=1;round=null;guest={};select()},begin)}
 function popup(title,content,kind=''){
  dialog.className=kind;dialog.innerHTML='<h2>'+title+'</h2>'+content;if(!dialog.open)dialog.showModal();navFocus();dialog.scrollTop=0
 }
-const rules='<p>Collect <strong>9 crystals</strong> in 60 seconds. One is out at a time, and each one thickens the fog.</p><p>The runner stops at walls, every corner needs a press. The guardians hunt you. <strong>One shield</strong> per round lasts 10 seconds and blocks one hit.</p><p>Quick crystals and slipping right past a guardian raise your <strong>multiplier</strong> up to ×5. Every corner has one coin for 10 extra points.</p><p>On a <strong>bigger map</strong> the first rounds have each crystal in two places. Take either one. Later there is only one, in thicker fog. Map size and difficulty are in Features.</p><p>Choose one of five animals and one ability: <strong>Swift</strong> is always fast, <strong>Boost</strong> is a burst of speed, <strong>Phase</strong> runs right through guardians.</p>';
+const rules='<p>Collect <strong>9 crystals</strong> in 60 seconds. One is out at a time, and each one thickens the fog.</p><p>The runner stops at walls, every corner needs a press. The guardians hunt you. <strong>One shield</strong> per round lasts 10 seconds and blocks one hit.</p><p>Quick crystals and slipping right past a guardian raise your <strong>multiplier</strong> up to ×5. Every corner has one coin for 10 extra points, and a few <strong>big coins</strong> pay 20. A crystal pays at least 100.</p><p>On a <strong>bigger map</strong> the first rounds have each crystal in two places. Take either one. Later there is only one, in thicker fog. Map size and difficulty are in Features.</p><p>Choose one of five animals and one ability: <strong>Swift</strong> is always fast, <strong>Boost</strong> is a burst of speed, <strong>Phase</strong> runs right through guardians.</p>';
 function help(){popup('HOW TO PLAY',rules+hint('help')+primary('GOT IT','close'),'guide')}
 let before;
 function pause(){
@@ -125,7 +125,7 @@ function result(){
  menuGuard=performance.now()+300;padRepeat=0;oldKeys=new Set(downKeys);
 }
 // coins and lit floor of this round, if they are switched on
-const pickedUp=r=>{const list=[];if(setting('coins'))list.push('COINS　'+r.coinsGot+' / '+r.coinsAll);if(setting('floorGlow'))list.push('FLOOR LIT　'+Math.round(r.lit.size/paths.size*100)+'%');return list.length?'<p class="extras">'+list.map(t=>'<span>'+t+'</span>').join(' ')+'</p>':''};
+const pickedUp=r=>{const list=[];if(setting('coins'))list.push('COINS　'+r.coinsGot+' / '+r.coinsAll+' · '+r.coinScore+' POINTS');if(setting('floorGlow'))list.push('FLOOR LIT　'+Math.round(r.lit.size/paths.size*100)+'%');return list.length?'<p class="extras">'+list.map(t=>'<span>'+t+'</span>').join(' ')+'</p>':''};
 // a short board still needs a decent run
 const topFive=r=>r.taken>2&&r.score>(scores[4]?.score??0);
 // Asha Rao becomes ASHA. digits are dropped, nobody's number goes on the board
@@ -170,8 +170,16 @@ function hud(r){
  el.parentNode.classList.toggle('low',held&&left<=3);
  extras(r)
 }
-let nearShown;
+let nearShown,coinShown;
+// what the last coin paid, next to the score. crystals and near misses have their own
+function gained(r){
+ if(r.coinAt===coinShown)return;
+ coinShown=r.coinAt;if(!coinShown||!setting('coinText'))return;
+ label('#gain','+'+coinShown[2]);
+ $('#gain').animate(calm.matches?[{opacity:1},{opacity:1,offset:.7},{opacity:0}]:[{opacity:0,transform:'translateY(8px) scale(.7)'},{opacity:1,transform:'scale(1.15)',offset:.15},{opacity:1,transform:'none',offset:.65},{opacity:0,transform:'translateY(-8px)'}],800)
+}
 function extras(r){
+ gained(r);
  // multiplier with its time left
  const mult=r.mult||1;label('#mult b',mult>1?'×'+mult:'');$('#mult').hidden=mult<2;
  if(mult>1)$('#mult i').style.transform='scaleX('+Math.max(0,Math.min(1,r.multLeft??1)).toFixed(3)+')';

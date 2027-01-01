@@ -114,6 +114,7 @@ section>.hint.for-keys{margin:0 0 3svh;font-size:15px}
 /* in the round */
 #mult{position:absolute;right:0;top:82%;display:grid;justify-items:end;gap:3px;color:#ffcf4b;font-size:1.15em}
 #mult i{width:3.4em;height:5px;background:#ffcf4b;transform-origin:right}
+#gain{position:absolute;right:4.4em;top:90%;opacity:0;pointer-events:none;color:#ffcf4b;font-size:1.15em;text-shadow:0 2px #100829,0 0 8px #000}
 #beat{position:fixed;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 18vmin 5vmin #ff0a38,inset 0 0 0 .8vmin #ff0a38}
 #near{position:fixed;left:0;right:0;top:31svh;text-align:center;pointer-events:none;opacity:0;font-weight:900;font-size:clamp(17px,3.8svh,34px);color:#ffcf4b;text-shadow:0 3px #100829,0 0 12px #000}
 #skip{position:fixed;left:0;right:0;bottom:4svh;text-align:center;pointer-events:none;display:none;font-weight:900;font-size:clamp(15px,2.8svh,26px);letter-spacing:.08em;text-shadow:0 3px #100829,0 0 12px #000}
@@ -131,7 +132,7 @@ body:not(.playing) :is(#beat,#near){display:none}
  .info .cols{grid-template-columns:1fr}.info p{font-size:14px}.info .hint{font-size:14px;gap:4px 12px}
  .card{width:30vw}.card canvas{width:27vw}
  .skies{grid-template-columns:1fr 1fr}
- #mult{right:auto;left:0;justify-items:start;font-size:1.3em}#mult i{transform-origin:left}
+ #mult{right:auto;left:0;justify-items:start;font-size:1.3em}#gain{right:0;font-size:1.3em}#mult i{transform-origin:left}
 }
 @media(max-height:520px){
  section>.row{margin-top:14px;min-height:34px;padding-block:3px}section>.row .opts i{font-size:12px;padding:6px 9px}

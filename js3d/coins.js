@@ -9,6 +9,7 @@ let coinsFrame;
  const sunny=coin({o:'#a85a08',l:'#ffdf7a',g:'#ffb81f',d:'#ee9a12',s:'#fff6cf'},{o:.1,l:.3,g:.3,d:.25,s:.45});
  const most=480,all=new THREE.InstancedMesh(night,pickMat,most+6),sparks=new THREE.InstancedMesh(geo,new THREE.MeshBasicMaterial({color:'#fff0b8',fog:false}),48);
  for(const m of [all,sparks]){m.count=0;m.frustumCulled=false;m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);scene.add(m);m.onBeforeRender=()=>{if(!round)m.count=0}}
+ const bigger=1.75; // the 20 point ones
  const tile=new Int16Array(most),grow=new Float32Array(most),far=new Float32Array(most);
  const pops=Array.from({length:6},()=>({x:0,y:0,age:9,size:1,a:0}));
  const unit=k=>k<0?0:k>1?1:k,out=k=>1-(1-k)**3;
@@ -36,7 +37,7 @@ let coinsFrame;
    last=r.coinAt;
    if(last&&on){
     const k=last[0];let size=0;for(let i=0;i<n;i++)if(tile[i]===k)size=grow[i];
-    if(size>.3){const q=pops[next++%pops.length];q.x=k%W;q.y=k/W|0;q.age=0;q.size=size;q.a=turnOf(q.x,q.y,slow)}
+    if(size>.3){const q=pops[next++%pops.length];q.x=k%W;q.y=k/W|0;q.age=0;q.size=size*(bigCoin(r,k)?1.4:1);q.a=turnOf(q.x,q.y,slow)}
    }
   }
   if(!on){shown=false;for(const q of pops)q.age=9;return}
@@ -46,9 +47,9 @@ let coinsFrame;
   if(left>0)for(let i=0;i<n;i++){
    const k=tile[i];if(!r.coins.has(k))continue;
    const want=taken(r,k)?0:1;grow[i]=shown?grow[i]+(want-grow[i])*ease:want;
-   const b=unit((begun-far[i]*.075)/.4),s=grow[i]*left*(slow?b:out(b)*(1+.35*Math.sin(Math.PI*b)*b));
+   const b=unit((begun-far[i]*.075)/.4),s=grow[i]*left*(slow?b:out(b)*(1+.35*Math.sin(Math.PI*b)*b)),large=bigCoin(r,k);
    if(s<.02)continue;
-   const x=k%W,y=k/W|0;place(all,x,waveOf(x,y,slow),y,s,turnOf(x,y,slow))
+   const x=k%W,y=k/W|0;large?place(all,x,waveOf(x,y,slow)+.06,y,s*bigger*(slow?1:1+.07*Math.sin(time*5)),turnOf(x,y,slow)):place(all,x,waveOf(x,y,slow),y,s,turnOf(x,y,slow))
   }
   shown=true;
   const p=r.p,many=low?4:6;

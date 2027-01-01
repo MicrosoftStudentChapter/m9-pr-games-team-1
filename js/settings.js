@@ -39,6 +39,8 @@ const settingDefaults={
  foeLight:true,      // bright edge on the guardians
  pickPower:true,     // choose the ability on its own page, off = every runner has its own
  coins:true,         // a coin on every corner
+ bigCoins:true,      // a few big ones for 20 points
+ coinText:true,      // +10 or +20 next to the score
  floorGlow:true,     // the floor lights up in the runner's colour where it has been
  popWave:true,       // a wave of light runs over the floor when a crystal is collected
  popBits:true,       // soft pop with sparkles for every pickup

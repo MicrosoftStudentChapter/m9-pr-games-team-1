@@ -92,12 +92,14 @@ function collect(r){
  }
 }
 // Coins are extra points: no multiplier, and a round is won without them.
-const coinPoints=10;
+const coinPoints=10,bigCoinPoints=20;
+const bigCoin=(r,n)=>r.bigCoins.has(n)&&setting('bigCoins'); // switched off they are like the others
 function takeCoins(r){
  if(!setting('coins'))return;
  const n=id(Math.round(r.p.x),Math.round(r.p.y));
  if(!r.coins.has(n)||distance(r.p,actor(n,0))>.45)return;
- r.coins.delete(n);r.coinsGot++;r.score+=coinPoints;r.coinAt=[n,r.time];fx('coin')
+ const big=bigCoin(r,n),points=big?bigCoinPoints:coinPoints;
+ r.coins.delete(n);r.coinsGot++;r.coinScore+=points;r.score+=points;r.coinAt=[n,r.time,points];fx('coin',big?2:1)
 }
 // the tiles the runner has been on, with the time of the last visit
 function lightFloor(r){
