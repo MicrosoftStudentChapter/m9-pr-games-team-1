@@ -2,7 +2,7 @@
 // The bot is an estimate of a skilled player, see bot.js. v1 plays the old rules (git tag dhruv-v1).
 const {spawn}=require('node:child_process'),{game,play}=require('./bot.js');
 const args=process.argv.slice(2),tag=args.includes('v1')?'dhruv-v1':undefined;
-const settings={motion:args.includes('second')?'second':'first',maze:args.includes('daily')?'daily':'random',guards:+(args.find(a=>a.startsWith('guards='))||'=4').split('=')[1]}; // daily takes a new date for every round
+const settings={motion:args.includes('second')?'second':'first',maze:args.includes('daily')?'daily':'random',mapStyle:(args.find(a=>a.startsWith('map='))||'=mix').split('=')[1],guards:+(args.find(a=>a.startsWith('guards='))||'=4').split('=')[1]}; // daily takes a new date for every round
 const words=args.filter(a=>isNaN(a)),[count=200,only,slip]=args.filter(a=>!isNaN(a)).map(Number);
 const names={1:'Cyber',2:'Glitch',3:'Shadow'};
 if(only){

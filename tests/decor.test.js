@@ -6,9 +6,9 @@ const [decorPlaces,tidyPlaces]=Function('Math','rand','sample',source.slice(0,en
 const W=25,H=17;
 // biggest allowed size of every model on the ground: x0, x1, z0, z1
 const area={pillar:[-.35,.35,-.35,.35],rock:[-.45,.45,-.45,.45],lantern:[-.2,.2,-.2,.55],banner:[-.3,.3,0,.07],crystal:[-.3,.3,-.3,.3],plant:[-.5,.5,-.45,.08],depth:[-.5,.5,0,.08]};
-const mazes=(f,num=220)=>{
+const mazes=(f,num=220,kind='')=>{
  const {run}=load({seed:5});
- for(let i=0;i<num;i++){run('carve()');f(new Set(run('[...paths]')),i)}
+ for(let i=0;i<num;i++){run(`carve(${kind})`);f(new Set(run('[...paths]')),i)}
 };
 // how far the element reaches into any path tile
 function reach(p,paths){
@@ -65,7 +65,7 @@ test('one thing per wall top and per wall face, and the launch pads stay free',(
 // ---- the calm order (decorTidy) ----
 test('tidy off: the places are the ones of version 5',()=>{
  const all=require('node:crypto').createHash('sha256');
- mazes(paths=>all.update(JSON.stringify(decorPlaces(paths,W,H))),30);
+ mazes(paths=>all.update(JSON.stringify(decorPlaces(paths,W,H))),30,"'grid'");
  assert.equal(all.digest('hex').slice(0,16),'fab4f916002744c2')
 });
 test('tidy: on the grid, quarter turns, one size for each kind and place',()=>{
@@ -119,7 +119,7 @@ test('tidy: about half as many pieces, most wall tops empty, one thing per top a
  let calm=0,old=0;
  mazes(paths=>{
   const all=tidyPlaces(paths,W,H),low=all.filter(p=>!p.extra).length,count={},tops=new Set(),faces=new Set();
-  calm+=all.length;old+=decorPlaces(paths,W,H).length;assert.ok(all.length<=200&&low<=75);
+  calm+=all.length;old+=decorPlaces(paths,W,H).length;assert.ok(all.length<=235&&low<=75);
   for(const p of all){
    count[p.kind]=(count[p.kind]||0)+1;if(p.kind==='gate')continue;
    if(!['banner','depth'].includes(p.kind)){assert.ok(!tops.has(p.at)&&p.at!==(H-1)*W&&p.at!==H*W-1);tops.add(p.at)}

@@ -12,7 +12,7 @@ function modeAt(t,n){
 }
 // one corner each: chaser, ambusher, flanker, crystal guard. the prowler stays in the middle
 const corners={4:id(23,1),5:id(1,1),6:id(23,15),7:id(1,15)};
-const homeOf=type=>corners[type]??nearestPath(12,8);
+const homeOf=type=>{const n=corners[type];return n==null?nearestPath(12,8):paths.has(n)?n:nearestPath(...point(n))};
 // the runner of the demo looks better with three at most
 const guardCount=()=>Math.max(2,Math.min(state==='DEMO'?3:5,Math.round(setting('guards'))||4));
 function spawn(start,count=guardCount()){
