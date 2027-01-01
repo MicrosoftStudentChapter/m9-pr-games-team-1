@@ -4,8 +4,10 @@
 const decorHash=(n,k)=>{
  let t=Math.imul(n+1,374761393)^Math.imul(k+7,668265263);t=Math.imul(t^t>>>13,1274126177);t^=t>>>16;t=Math.imul(t^t>>>15,2246822519);return((t^t>>>13)>>>0)/4294967296
 };
+// W by H is the map, paths holds y*W+x. A bigger map gets more of everything, so it looks as full.
 // => [{kind,variant,x,y,z,turn,size,at}]. turn points the front (+z) of the model at the corridor
 function decorPlaces(paths,W,H){
+ const some=n=>Math.round(n*W*H/425);
  const list=[],used=new Set([(H-1)*W,H*W-1]),bare=new Set(); // the two launch pads stay free
  const ways=[[1,0],[0,1],[-1,0],[0,-1]],h=decorHash;
  const open=(x,y)=>x>=0&&y>=0&&x<W&&y<H&&paths.has(y*W+x),ring=(x,y)=>!x||!y||x===W-1||y===H-1;
@@ -36,20 +38,20 @@ function decorPlaces(paths,W,H){
   return got
  };
  const free=p=>!used.has(p.n);
- for(const p of spread(straight.sort((p,q)=>p.order-q.order),6,5.5)){
+ for(const p of spread(straight.sort((p,q)=>p.order-q.order),some(6),5.5)){
   add('gate',0,p.n,0,p.a?Math.PI/2:0);bare.add(p.n);
   used.add((p.y+p.a)*W+p.x+p.b);used.add((p.y-p.a)*W+p.x-p.b)
  }
  // pillars on the corners of the blocks and along the outer wall
  const corner=p=>free(p)&&!ring(p.x,p.y)&&p.near.some(a=>p.near.some(b=>a[0]&&b[1]));
- for(const p of [...spread(mixed(2),11,4.2,corner),...spread(mixed(3),12,5,p=>free(p)&&ring(p.x,p.y))]){
+ for(const p of [...spread(mixed(2),some(11),4.2,corner),...spread(mixed(3),some(12),5,p=>free(p)&&ring(p.x,p.y))]){
   used.add(p.n);add('pillar',0,p.n,top(p.x,p.y),(h(p.n,4)*4|0)*Math.PI/2,0,ring(p.x,p.y)?1:.75)
  }
- for(const p of spread(mixed(5),24,3,p=>free(p)&&p.near.length)){
+ for(const p of spread(mixed(5),some(24),3,p=>free(p)&&p.near.length)){
   const [a,b]=p.near[h(p.n,6)*p.near.length|0];
   used.add(p.n);add('lantern',0,p.n,top(p.x,p.y),Math.atan2(a,b))
  }
- for(const p of spread(mixed(7),20,3,free)){
+ for(const p of spread(mixed(7),some(20),3,free)){
   used.add(p.n);add('crystal',0,p.n,top(p.x,p.y),(h(p.n,8)*4|0)*Math.PI/2,0,.8+h(p.n,9)*.2)
  }
  // rocks, more of them where no corridor is close
@@ -73,6 +75,7 @@ function decorPlaces(paths,W,H){
 // The calm order, used while decorTidy is on: an even rhythm that follows the maze, mirrored where the maze allows it.
 // extra marks what low quality leaves out
 function tidyPlaces(paths,W,H){
+ const some=n=>Math.round(n*W*H/425);
  const list=[],used=new Set([(H-1)*W,H*W-1]),faces=new Set(),ways=[[1,0],[0,1],[-1,0],[0,-1]];
  const open=(x,y)=>x>=0&&y>=0&&x<W&&y<H&&paths.has(y*W+x),ring=(x,y)=>!x||!y||x===W-1||y===H-1,top=(x,y)=>ring(x,y)?1.5:1.1;
  const add=(kind,variant,x,y,[a,b],o={})=>{
@@ -102,7 +105,7 @@ function tidyPlaces(paths,W,H){
  // straight pieces of corridor between inner walls of the same height, only those with a middle tile
  const straight=[[1,0],[0,1]].flatMap(([a,b])=>rows(a,b,(x,y)=>open(x,y)&&open(x+a,y+b)&&open(x-a,y-b)&&[-1,1].every(k=>!open(x+b*k,y+a*k)&&!ring(x+b*k,y+a*k)))
   .filter(r=>r.length%2).map(r=>middle(r,{a,b})));
- const gates=spread(straight,4,6),feet=[];
+ const gates=spread(straight,some(4),6),feet=[];
  gates.forEach((p,i)=>{
   const {x,y,a,b}=p;add('gate',0,x,y,[a,b]);
   for(const k of [-1,1]){take(x+b*k,y+a*k);faces.add(key(x+b*k,y+a*k,[-b*k||0,-a*k||0]))}
@@ -131,16 +134,16 @@ function tidyPlaces(paths,W,H){
  for(let y=2;y<H-2;y++)for(let x=2;x<W-2;x++){
   if(open(x,y)&&ways.every(([a,b])=>open(x+a,y+b))&&free(x-1,y-1)&&free(x+1,y-1))pairs.push({x,y,long:0,two:[[x-1,y-1,[0,1]],[x+1,y-1,[0,1]]]})
  }
- const crossings=spread(pairs,2,6,gates.map(p=>({...p})));
- const halls=spread(straight.filter(({x,y,a,b})=>free(x+b,y+a)&&free(x-b,y-a)).map(p=>({...p,two:[[p.x+p.b,p.y+p.a,[-p.b||0,-p.a||0]],[p.x-p.b,p.y-p.a,[p.b,p.a]]]})),2,5,[...gates,...crossings]);
+ const crossings=spread(pairs,some(2),6,gates.map(p=>({...p})));
+ const halls=spread(straight.filter(({x,y,a,b})=>free(x+b,y+a)&&free(x-b,y-a)).map(p=>({...p,two:[[p.x+p.b,p.y+p.a,[-p.b||0,-p.a||0]],[p.x-p.b,p.y-p.a,[p.b,p.a]]]})),some(2),5,[...gates,...crossings]);
  for(const p of [...crossings,...halls])for(const [x,y,way] of p.two){take(x,y);add('lantern',0,x,y,way,{extra:true})}
  // planters and banners in the middle of the faces of inner blocks
  const sides=ways.map(way=>rows(Math.abs(way[1]),Math.abs(way[0]),(x,y)=>!open(x,y)&&open(x+way[0],y+way[1])));
  const faced=(d,ok)=>sides[d].filter(r=>r.length%2).map(r=>middle(r,{d})).filter(p=>!ring(p.x,p.y)&&!faces.has(key(p.x,p.y,ways[d]))&&ok(p));
- spread([1,3].flatMap(d=>faced(d,p=>free(p.x,p.y))),8,4).forEach((p,i)=>{
+ spread([1,3].flatMap(d=>faced(d,p=>free(p.x,p.y))),some(8),4).forEach((p,i)=>{
   take(p.x,p.y);faces.add(key(p.x,p.y,ways[p.d]));add('plant',0,p.x,p.y,ways[p.d],{out:.5,extra:i>3})
  });
- for(const p of spread([0,2].flatMap(d=>faced(d,p=>!lit(p.x,p.y,ways[d][0]))),6,5))banner(p.x,p.y,ways[p.d],{extra:true});
+ for(const p of spread([0,2].flatMap(d=>faced(d,p=>!lit(p.x,p.y,ways[d][0]))),some(6),5))banner(p.x,p.y,ways[p.d],{extra:true});
  // wall depth: every second tile of the outer wall, and both ends of the longer inner faces
  sides.forEach((all,d)=>{for(const r of all)if(r.length>2||ring(...r[0]))r.forEach(([x,y],i)=>{
   const out=ring(x,y),k=out?(ways[d][0]?y:x):Math.min(i,r.length-1-i);
@@ -174,7 +177,7 @@ for(const kind in decorKeys)for(const v of ['rock','plant','depth'].includes(kin
  group.add(m);meshes[kind+v]=m
 }
 // glows, light pools on the floor and particles are all in one mesh. look: 0 glow, 1 pool, 2 particle; seed; strength
-const most=620,sheetGeo=new THREE.PlaneGeometry(1,1),look=new THREE.InstancedBufferAttribute(new Float32Array(most*3),3);
+const most=1400,sheetGeo=new THREE.PlaneGeometry(1,1),look=new THREE.InstancedBufferAttribute(new Float32Array(most*3),3);
 sheetGeo.setAttribute('look',look);
 const air={tint:{value:new THREE.Color()},petal:{value:new THREE.Color()},beat:{value:0},style:{value:0},mist:shared.mist,focus:shared.focus};
 const airMesh=new THREE.InstancedMesh(sheetGeo,new THREE.ShaderMaterial({side:THREE.DoubleSide,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:air,
@@ -232,7 +235,7 @@ decorate=()=>{
  group.visible=!!setting('decor')&&paths.size>0&&typeof decorModels!=='undefined';
  if(!group.visible)return;
  const style=styleNow(),tidy=setting('decorTidy'),shape=shapesOf(style),low=setting('quality')==='low',effects=setting('decorEffects');
- for(const p of (tidy?tidyPlaces:decorPlaces)(paths,W,H)){
+ for(const p of (tidy?tidyPlaces:decorPlaces)(new Set([...paths].map(n=>{const [x,y]=point(n);return y*cols+x})),cols,rows)){
   // low quality keeps the gates and about a third of the rest, in the calm order whole pairs
   if(!setting(decorKeys[p.kind])||low&&(tidy?p.extra:p.kind!=='gate'&&decorHash(p.at,p.kind.length+30)>.33))continue;
   const m=meshes[p.kind+p.variant];
@@ -250,10 +253,10 @@ decorate=()=>{
   airMesh.material.blending=style===4&&arenaNow().id!=='rooftop'?THREE.NormalBlending:THREE.AdditiveBlending; // light on light would be white
   air.style.value=style;
   // particles start on the walls, not in the corridors
-  const n=style===4?low?28:90:low?60:style===3?170:240,big=[.13,.05,.085,.42,.075][style];let left=n;
+  const n=Math.round((style===4?low?28:90:low?60:style===3?170:240)*cols*rows/425),big=[.13,.05,.085,.42,.075][style];let left=n;
   for(let k=0;left>0&&k<n*4;k++){
-   const at=decorHash(k,21)*W*H|0;if(paths.has(at))continue;left--;
-   addLight(2,at%W+decorHash(k,22)-.5,1.15+decorHash(k,23)*.5,(at/W|0)+decorHash(k,24)-.5,big*(.7+.6*decorHash(k,25)),.85,decorHash(k,26))
+   const at=decorHash(k,21)*cols*rows|0,x=at%cols,y=at/cols|0;if(paths.has(id(x,y)))continue;left--;
+   addLight(2,x+decorHash(k,22)-.5,1.15+decorHash(k,23)*.5,y+decorHash(k,24)-.5,big*(.7+.6*decorHash(k,25)),.85,decorHash(k,26))
   }
   airMesh.visible=airMesh.count>0;airMesh.instanceMatrix.needsUpdate=true;look.needsUpdate=true
  }

@@ -1,6 +1,8 @@
 // controller vibration, see js/input.js
 const feel=kind=>{if(state!=='DEMO'&&typeof buzz==='function')buzz(kind)};
 const live=()=>state==='PLAYING'||state==='DEMO';
+// which of the nine crystals lies or lands on tile n
+const kindOf=(r,n)=>[...r.used].indexOf(n===r.twin?.n?r.twin.of:n);
 // One crystal at a time, landed or still flying. Taking it launches the next.
 function launch(r){
  if(r.used.size>=9||r.gems.size||r.flights.length)return;
@@ -9,8 +11,16 @@ function launch(r){
  const clear=pool.filter(n=>r.foes.every(e=>distance(e,actor(n,0))>2.5));
  const fair=clear.filter(n=>costs[n]>=8&&costs[n]<=15);
  const n=using(r.rand,()=>sample(fair.length?fair:clear.length?clear:pool));
- r.used.add(n);r.flights.push({n,age:0});fx('lob');burst(r,24,16,'#44ffec',8);
- if(r.used.size===1)placeShield(r,costs,field(n),clear)
+ r.used.add(n);r.flights.push({n,age:0});fx('lob');burst(r,cols-1,rows-1,'#44ffec',8);
+ r.twin=null;if(early(r)&&setting('twins'))launchTwin(r,n,fair.length?fair:clear.length?clear:pool);
+ if(r.used.size===1)placeShield(r,costs,field(n),clear.filter(v=>v!==r.twin?.n))
+}
+// the same crystal a second time, somewhere else. Taking either one takes both
+function launchTwin(r,of,pool){
+ const far=field(of),other=pool.filter(n=>n!==of);if(!other.length)return;
+ const apart=other.filter(n=>far[n]>=10),most=Math.max(...other.map(n=>far[n]));
+ const n=using(r.rand,()=>sample(apart.length?apart:other.filter(n=>far[n]===most)));
+ r.twin={n,of};r.flights.push({n,age:0})
 }
 // one shield per round, comes with the first crystal
 function placeShield(r,costs,gem,clear){
@@ -29,10 +39,12 @@ function takeShield(r){
  burst(r,...point(r.shield),'#8fd8ff');r.shield=null;r.p.shield=true;r.p.shieldLeft=shieldSeconds;r.p.flash=.24;fx('shield');feel('shield')
 }
 function advanceFlights(r,dt){
+ let landed=false;
  for(const f of r.flights){
   f.age+=dt;
-  if(f.age>=.72){r.gems.add(f.n);burst(r,...point(f.n),'#70ffeb',8);fx('land')}
+  if(f.age>=.72){r.gems.add(f.n);burst(r,...point(f.n),'#70ffeb',8);landed=true}
  }
+ if(landed)fx('land');
  r.flights=r.flights.filter(f=>f.age<.72)
 }
 // Crystals and near misses pay their points times the multiplier. Each one within four
@@ -70,10 +82,13 @@ function collect(r){
  for(const n of r.gems){
   const [x,y]=point(n);
   if(Math.hypot(r.p.x-x,r.p.y-y)>.55)continue;
-  r.pickup=[x,y];r.gems.delete(n);r.taken++;launch(r);r.last=r.time;
+  const kind=kindOf(r,n),other=[...r.gems].find(v=>v!==n);
+  if(other!=null)r.twinAt=[...point(other),r.time,kind];
+  r.pickup=[x,y];r.gems.clear();r.taken++;launch(r);r.last=r.time;
   earn(r,100);r.combo=r.mult;feel('crystal');r.p.flash=.24;r.shake=.1;
-  shatter(r,x,y,crystals[[...r.used].indexOf(n)][3]);fx('gem',r.combo);
+  shatter(r,x,y,crystals[kind][3]);fx('gem',r.combo);
   if(r.taken===9){r.score+=Math.ceil(60-r.time)*10;finish(true)}
+  return
  }
 }
 // Coins are extra points: no multiplier, and a round is won without them.
@@ -149,7 +164,7 @@ function tick(dt){
  const r=round;
  if(state==='READY_COUNTDOWN'){
   let prev=Math.ceil(r.ready);r.ready=Math.max(0,r.ready-dt);
-  if(r.ready<2.8&&!r.fired){r.fired=true;fx('boom');burst(r,0,16,'#ffba40')}
+  if(r.ready<2.8&&!r.fired){r.fired=true;fx('boom');burst(r,0,rows-1,'#ffba40')}
   advanceFlights(r,dt);
   if(r.ready<=1.87&&!r.used.size){burst(r,r.p.x,r.p.y,'#ffda56');launch(r)}
   if(r.ready<=0){state='PLAYING';fx('go')}

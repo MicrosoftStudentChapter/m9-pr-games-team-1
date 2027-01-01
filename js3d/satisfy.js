@@ -162,13 +162,13 @@ const rig={x:0,z:0,vx:0,vz:0,px:0,pz:0,roll:0,wide:0}; // what the gliding camer
   // added light cannot be seen on a bright day, so the beams are painted there: a solid core with a darker edge.
   // This does not hang on a setting, the next crystal has to be found at once
   const plain=!dark;
-  for(const s of [prize,shieldItem])s.beam.material.map=plain?dayBeam:softBeam;
-  for(const s of [prize,shieldItem])for(const m of [s.beam.material,s.glare.material])m.blending=plain?THREE.NormalBlending:THREE.AdditiveBlending;
+  for(const s of [...prizes,shieldItem])s.beam.material.map=plain?dayBeam:softBeam;
+  for(const s of [...prizes,shieldItem])for(const m of [s.beam.material,s.glare.material])m.blending=plain?THREE.NormalBlending:THREE.AdditiveBlending;
   for(const m of shieldItem.mats)m.color.set(plain?'#8fd8ff':'#bfe8ff');
   if(plain)for(const n of [...r.gems,...r.flights.map(f=>f.n)]){
    // thin and light close by, wide and solid far away
-   const far=clamp((Math.hypot(prize.g.position.x-r.p.x,prize.g.position.z-r.p.y)-1.5)/6);
-   deep(prize.beam.material.color,[...r.used].indexOf(n));prize.beam.material.opacity=.45+.55*far;prize.beam.scale.x=.6+.7*far
+   const s=prizeOf(r,n),far=clamp((Math.hypot(s.g.position.x-r.p.x,s.g.position.z-r.p.y)-1.5)/6);
+   deep(s.beam.material.color,kindOf(r,n));s.beam.material.opacity=.45+.55*far;s.beam.scale.x=.6+.7*far
   }
   if(!soft)return;
   // the turn stays a little longer on the face than on the thin side
@@ -177,7 +177,7 @@ const rig={x:0,z:0,vx:0,vz:0,px:0,pz:0,roll:0,wide:0}; // what the gliding camer
    const high=.76+(slow?0:.07*Math.sin(t*1.7));s.g.position.y=high;s.m.rotation.set(-.12,slow?yaw+Math.PI:spin(a),0,'YXZ');s.base.visible=false;s.beam.position.y=.3;
    ring(x,y,2.2,color,.56+.1*beat,.075,.75,.62+.3*beat)
   };
-  for(const g of r.gems){const [x,y]=point(g);wait(prize,x,y,deep(mixer,[...r.used].indexOf(g)),t*1.25)}
+  for(const g of r.gems){const [x,y]=point(g);wait(prizeOf(r,g),x,y,deep(mixer,kindOf(r,g)),t*1.25)}
   if(r.shield!=null)wait(shieldItem,...point(r.shield),mixer.set('#8fd8ff'),t*1.05)
  }
  let white;

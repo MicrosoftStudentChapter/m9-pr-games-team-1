@@ -1,4 +1,6 @@
-const dirs=[[1,0],[0,1],[-1,0],[0,-1]], W=25,H=17;
+const dirs=[[1,0],[0,1],[-1,0],[0,-1]], W=41,H=29; // room for the biggest map, tiles are numbered with it
+const mapSizes={normal:[25,17],big:[33,23],huge:[41,29]};
+let cols=25,rows=17; // size of the map in play, set by carve
 const id=(x,y)=>y*W+x, point=n=>[n%W,Math.floor(n/W)];
 const paths=new Set();
 const graph={};
@@ -31,6 +33,8 @@ function axis(gaps){
 // ---- maps. Every maker digs corridors into paths: one tile wide, never two side by side.
 const dig=(x0,y0,x1,y1)=>{for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)paths.add(id(x,y))};
 const frame4=(x0,y0,x1,y1)=>{dig(x0,y0,x1,y0);dig(x0,y1,x1,y1);dig(x0,y0,x0,y1);dig(x1,y0,x1,y1)};
+// amounts that grow with the map
+const grown=n=>Math.round(n*cols*rows/425);
 const between=(a,b)=>a+Math.floor(rand()*(b-a+1));
 // Cuts the field between four corridors into smaller ones. spin is the chance for a pinwheel:
 // four corridors that run round a block in the middle.
@@ -63,20 +67,20 @@ function fill(num,twin=n=>n){
   if(way.length&&way.length<12&&at!==n)ways.push(way)
  }
  // the outer ways first, or the rim would be the same closed ring every time
- const rim=n=>n%W===1||n%W===W-2||n<2*W||n>=(H-2)*W;let outer=between(2,4);
+ const rim=n=>n%W===1||n%W===cols-2||n<2*W||n>=(rows-2)*W;let outer=between(grown(2),grown(4));
  shuffle(ways);for(const way of [...ways.filter(way=>rim(way[0])&&outer-->0),...ways]){
-  if(!num||paths.size<125)return;
+  if(!num||paths.size<grown(125))return;
   const all=new Set([...way,...way.map(twin)].filter(n=>paths.has(n)));
   if(all.size<way.length)continue;
   for(const n of all)paths.delete(n);
   if(sound())num--;else for(const n of all)paths.add(n)
  }
 }
-const half=(spin,twin)=>{frame4(1,1,12,15);split(1,1,12,15,spin);for(const n of [...paths])paths.add(twin(n));fill(between(3,5),twin)};
+const half=(spin,twin)=>{const mid=(cols-1)/2;frame4(1,1,mid,rows-2);split(1,1,mid,rows-2,spin);for(const n of [...paths])paths.add(twin(n));fill(between(grown(3),grown(5)),twin)};
 const maps={
  // straight streets, some of them closed: retains loops and tests connectivity
  grid(){
-  const xs=axis([2,2,2,3,3,3,3,4]),ys=axis([2,2,2,2,3,3]);
+  const more=(cols-25)/8,xs=axis([2,2,2,3,3,3,3,4,...Array(more).fill([2,3,3]).flat()]),ys=axis([2,2,2,2,3,3,...Array(more).fill([3,3]).flat()]);
   const edges=[],links=new Map();
   for(const y of ys)for(const x of xs){
    const n=id(x,y);links.set(n,new Set());
@@ -92,16 +96,16 @@ const maps={
    const seen=new Set([a]);
    for(const n of seen)for(const v of links.get(n))seen.add(v);
    if(seen.size<links.size){links.get(a).add(b);links.get(b).add(a)}
-   else if(++cut===21)break
+   else if(++cut===grown(21))break
   }
   for(const [a,b] of edges)if(links.get(a).has(b))for(let n=b;n<=a;n+=a-b<W?1:W)paths.add(n)
  },
  // blocks of every size, hardly two streets in line
- city(){frame4(1,1,23,15);split(1,1,23,15);fill(between(6,11))},
- spin(){frame4(1,1,23,15);split(1,1,23,15,1);fill(between(5,10))},
+ city(){frame4(1,1,cols-2,rows-2);split(1,1,cols-2,rows-2);fill(between(grown(6),grown(11)))},
+ spin(){frame4(1,1,cols-2,rows-2);split(1,1,cols-2,rows-2,1);fill(between(grown(5),grown(10)))},
  // rings round a small middle, joined by short ways
  rings(){
-  let [x0,y0,x1,y1]=[1,1,23,15];frame4(x0,y0,x1,y1);
+  let [x0,y0,x1,y1]=[1,1,cols-2,rows-2];frame4(x0,y0,x1,y1);
   while(y1-y0>7){
    const [l,t,r,b]=[2,2,2,2].map(n=>n+(rand()<.4)),[a,c,e,d]=[x0+l,y0+t,x1-r,y1-b];
    if(d-c<2)break;
@@ -110,10 +114,10 @@ const maps={
    for(const [far,near] of [[x0,a],[e,x1]]){const y=between(c,d);dig(far,y,near,y)}
    [x0,y0,x1,y1]=[a,c,e,d]
   }
-  split(x0,y0,x1,y1);fill(between(3,6))
+  split(x0,y0,x1,y1);fill(between(grown(3),grown(6)))
  },
- mirror(){half(.4,n=>{const [x,y]=point(n);return id(24-x,y)})},
- twist(){half(.4,n=>{const [x,y]=point(n);return id(24-x,16-y)})}
+ mirror(){half(.4,n=>{const [x,y]=point(n);return id(cols-1-x,y)})},
+ twist(){half(.4,n=>{const [x,y]=point(n);return id(cols-1-x,rows-1-y)})}
 };
 const mapNames={grid:'GRID',city:'CITY',spin:'PINWHEEL',rings:'RINGS',mirror:'MIRROR',twist:'TWIST'};
 let lastMap;
@@ -123,7 +127,8 @@ function pickMap(style,daily){
  return lastMap=sample(Object.keys(maps).filter(k=>daily||k!==lastMap))
 }
 // Digs a new map and returns its junctions, good places to start.
-function carve(name=sample(Object.keys(maps))){
+function carve(name=sample(Object.keys(maps)),size='normal'){
+ [cols,rows]=mapSizes[size]||mapSizes.normal;
  paths.clear();maps[name]();
  for(const n in graph)delete graph[n];
  for(const n of paths)graph[n]=dirs.map((_,d)=>around(n,d));

@@ -7,7 +7,7 @@ let coinsFrame;
  const coin=(tones,glow)=>voxels(art.flatMap((row,j)=>[...row].flatMap((s,i)=>s==='.'?[]:[-.5,.5].map(z=>[i-5,5-j,z,tones[s],glow[s]]))),.0385);
  const night=coin({o:'#d98a1c',l:'#ffe7a0',g:'#ffc53d',d:'#f2a92c',s:'#fff3c4'},{o:.25,l:.45,g:.4,d:.35,s:.6});
  const sunny=coin({o:'#a85a08',l:'#ffdf7a',g:'#ffb81f',d:'#ee9a12',s:'#fff6cf'},{o:.1,l:.3,g:.3,d:.25,s:.45});
- const most=160,all=new THREE.InstancedMesh(night,pickMat,most+6),sparks=new THREE.InstancedMesh(geo,new THREE.MeshBasicMaterial({color:'#fff0b8',fog:false}),48);
+ const most=480,all=new THREE.InstancedMesh(night,pickMat,most+6),sparks=new THREE.InstancedMesh(geo,new THREE.MeshBasicMaterial({color:'#fff0b8',fog:false}),48);
  for(const m of [all,sparks]){m.count=0;m.frustumCulled=false;m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);scene.add(m);m.onBeforeRender=()=>{if(!round)m.count=0}}
  const tile=new Int16Array(most),grow=new Float32Array(most),far=new Float32Array(most);
  const pops=Array.from({length:6},()=>({x:0,y:0,age:9,size:1,a:0}));

@@ -10,9 +10,12 @@ const fogEnd='gl_FragColor.rgb=mix(gl_FragColor.rgb,fogTint,hide);\n#include <co
 // flow is the time for everything that moves out here. It stands still in a pause and is slow with reduced motion
 const fogTint={value:new THREE.Color()},hide={value:0},flow={value:0},still=matchMedia('(prefers-reduced-motion:reduce)');
 const newest={value:null};
+// Everything out here is built around a map of 25 by 17 tiles. For a bigger one it moves along with the middle,
+// and grown is how far: also what the map has more on every side
+const grown={value:new THREE.Vector2()};
 const rest={value:new THREE.Vector4(0,0,0,1)}; // what a twinkling square fades to, and how much
-const shader=(uniforms,vertexShader,fragmentShader,more={})=>new THREE.ShaderMaterial({uniforms:{fogTint,hide,flow,rest,...uniforms},vertexShader,
- fragmentShader:'uniform vec3 fogTint;uniform float hide,flow;\n'+fragmentShader,...more});
+const shader=(uniforms,vertexShader,fragmentShader,more={})=>new THREE.ShaderMaterial({uniforms:{fogTint,hide,flow,rest,grown,...uniforms},vertexShader,
+ fragmentShader:'uniform vec3 fogTint;uniform float hide,flow;uniform vec2 grown;\n'+fragmentShader,...more});
 const local='varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
 const colour=v=>({value:new THREE.Color(v)});
 const heading=(az,el)=>new THREE.Vector3(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el));
@@ -238,8 +241,8 @@ const pixelPaint={},finishers={};
 function paintGrid(s,g){
  px.value=bodyCell();
  const l=looks[s.id],u=g.userData.ground;
- flatPaint(rough,pixelPaint[s.id]||=new THREE.ShaderMaterial({defines:{PIXEL:1,...u&&{GROUND:1,...u.defines}},uniforms:{s:{value:heading(...l.sun)},px,N,flow,...u?.uniforms},vertexShader:flat,
-  fragmentShader:'uniform float flow;\n'+paintCode()+(u?groundCode:'')+startCode+l.dome+paintEnd}),N.value,N.value/2);
+ flatPaint(rough,pixelPaint[s.id]||=new THREE.ShaderMaterial({defines:{PIXEL:1,...u&&{GROUND:1,...u.defines}},uniforms:{s:{value:heading(...l.sun)},px,N,flow,grown,...u?.uniforms},vertexShader:flat,
+  fragmentShader:'uniform float flow;uniform vec2 grown;\n'+paintCode()+(u?groundCode:'')+startCode+l.dome+paintEnd}),N.value,N.value/2);
  finishGrid(s,g);grid.value=done.texture
 }
 // palette, pattern, stars, and the northern lights where there are some
@@ -315,9 +318,9 @@ function rockPrints(){
  rockGeos.forEach((r,k)=>{const o=new THREE.Mesh(r,m);room.add(o);for(let i=0;i<rockTurns;i++){o.rotation.set(.5+k,i/rockTurns*6.283,k);rockSheet.viewport.set(i*rockTile,k*rockTile,rockTile,rockTile);rockSheet.scissor.copy(rockSheet.viewport);renderer.setRenderTarget(rockSheet);renderer.render(room,cam)}room.remove(o)});
  renderer.setRenderTarget(was);renderer.setClearAlpha(alpha);m.dispose();return rockSheet.texture
 }
-const pixelRock=sunSide=>shader({s:{value:sunSide},sheet:{value:rockPrints()},N},`attribute vec4 spot_;attribute vec2 kind_;varying vec2 q,kind;varying vec3 side,front;varying float across,far;uniform float N;
+const pixelRock=sunSide=>shader({s:{value:sunSide},sheet:{value:rockPrints()},N},`attribute vec4 spot_;attribute vec2 kind_;varying vec2 q,kind;varying vec3 side,front;varying float across,far;uniform float N;uniform vec2 grown;
 void main(){vec3 to=vec3(12.,4.,8.)-spot_.xyz;far=length(to);front=normalize(vec3(to.x,0.,to.z));side=cross(vec3(0.,1.,0.),front);q=uv;kind=kind_;
-across=max(floor(3.*spot_.w/(far*6.28319/N)/2.+.5)*2.,4.);vec3 w=spot_.xyz+(side*position.x+vec3(0.,1.,0.)*position.y)*across*far*6.28319/N;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
+across=max(floor(3.*spot_.w/(far*6.28319/N)/2.+.5)*2.,4.);vec3 w=spot_.xyz+(side*position.x+vec3(0.,1.,0.)*position.y)*across*far*6.28319/N;w.xz+=grown;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
 `varying vec2 q,kind;varying vec3 side,front;varying float across,far;uniform sampler2D sheet;uniform vec3 s;
 vec4 rock(vec2 c){vec2 u=(c+.5)/across;if(min(u.x,u.y)<0.||max(u.x,u.y)>1.)return vec4(0.);vec4 v=texelFetch(sheet,ivec2((u+kind)*48.),0);if(v.a<.5)return vec4(0.);
  vec3 m=v.xyz*2.-1.;float l=dot(normalize(side*m.x+vec3(0.,1.,0.)*m.y+front*m.z),s)+(mod(c.x+c.y,2.)-.5)*.16,k=step(.5,fract(kind.y*.5+kind.x*.31));
@@ -511,7 +514,7 @@ vec3 scene(vec3 w,float far){
 #endif
  // soft shadow of the platform
 #if TYPE!=6
- vec2 o=max(abs(at)-vec2(10.,6.),0.);c*=mix(vec3(1.),vec3(.74,.8,.9),CUT(2.5-length(o),sz));
+ vec2 o=max(abs(at)-vec2(10.,6.)-grown,0.);c*=mix(vec3(1.),vec3(.74,.8,.9),CUT(2.5-length(o),sz));
 #endif
  return c;}
 #endif
@@ -535,7 +538,7 @@ vec3 ground(vec3 w,vec3 e){vec2 at=w.xz-vec2(12.,8.);float far=length(at);vec3 c
  float l=max(dot(n,normalize(vec3(s.x,max(s.y,.32),s.z))),0.);c=mix(a,b,clamp(v.b*.8+u.b*.8-.3,0.,1.));c*=.24+1.5*l;c=mix(c,crack*(.4+l),v.a*.85);
  c+=shine*(pow(max(dot(reflect(-e,n),s),0.),24.)*.5+pow(1.-max(e.y,0.),4.)*.22);
  // shadow of the station
- vec2 o=max(abs(w.xz-vec2(13.,9.))-vec2(12.,8.),0.);c*=.45+.55*smoothstep(0.,5.,length(o));
+ vec2 o=max(abs(w.xz-vec2(13.,9.))-vec2(12.,8.)-grown,0.);c*=.45+.55*smoothstep(0.,5.,length(o));
 #endif
 return mix(edge,c,exp(-pow(far/FAR,1.3)));}
 #ifdef PIXEL
@@ -545,19 +548,24 @@ vec3 groundAt(vec3 d){float t=11./max(-d.y,.0005),side=t*6.28319/N,deep=side/max
 `;
 const groundDefines=type=>({TYPE:type,FAR:type===1?'260.':type>3?(type===4?'70.':'120.'):'150.',ROUGH:['.95','.85','1.4','0.'][type]||'0.'});
 const groundMat=(type,uniforms,defines)=>shader(uniforms,
-'varying vec3 w;void main(){vec4 v=modelMatrix*vec4(position,1.);w=v.xyz;gl_Position=projectionMatrix*viewMatrix*v;gl_Position.z=min(gl_Position.z,gl_Position.w*.99999);}',
-`varying vec3 w;uniform vec3 s;`+groundCode+`void main(){gl_FragColor=vec4(ground(w,normalize(cameraPosition-w)),1.);${fogEnd}}`,{defines});
+'varying vec3 w;uniform vec2 grown;void main(){vec4 v=modelMatrix*vec4(position,1.);w=v.xyz-vec3(grown.x,0.,grown.y);gl_Position=projectionMatrix*viewMatrix*v;gl_Position.z=min(gl_Position.z,gl_Position.w*.99999);}',
+`varying vec3 w;uniform vec3 s;`+groundCode+`void main(){gl_FragColor=vec4(ground(w,normalize(cameraPosition-vec3(grown.x,0.,grown.y)-w)),1.);${fogEnd}}`,{defines});
 // in the pixel look the squares lie on the ground as they appear from the middle of the station
-const pixelGround=()=>shader({grid,N},'varying vec3 w;void main(){vec4 v=modelMatrix*vec4(position,1.);w=v.xyz-vec3(12.,4.,8.);gl_Position=projectionMatrix*viewMatrix*v;gl_Position.z=min(gl_Position.z,gl_Position.w*.99999);}',
+const pixelGround=()=>shader({grid,N},'varying vec3 w;uniform vec2 grown;void main(){vec4 v=modelMatrix*vec4(position,1.);w=v.xyz-vec3(12.+grown.x,4.,8.+grown.y);gl_Position=projectionMatrix*viewMatrix*v;gl_Position.z=min(gl_Position.z,gl_Position.w*.99999);}',
 `varying vec3 w;${crispCode}void main(){vec3 d=normalize(w);d.y=min(d.y,-.0034);vec3 c=look(d).rgb;gl_FragColor=vec4(c*c,1.);${fogEnd}}`);
-const legs=[];
-for(const x of [1,23])for(const z of [1,15])legs.push([geo,1,6,1,x,-4.2,z,'#4a4e66',.08],[geo,1.3,.3,1.3,x,-3.2,z,'#8b90a8',.1],[geo,2.6,.5,2.6,x,groundY+.2,z,'#8b90a8',.1],[geo,.3,.3,.3,x,-1.9,z+(z>8?.6:-.6),'#ffcc45',1.4]);
+// one set of legs for each size of the map, kept
+const legSets={};
+function legsNow(){
+ const a=25+grown.value.x*2,b=17+grown.value.y*2,key=a+'x'+b,legs=[];if(legSets[key])return legSets[key];
+ for(const x of [1,a-2])for(const z of [1,b-2])legs.push([geo,1,6,1,x,-4.2,z,'#4a4e66',.08],[geo,1.3,.3,1.3,x,-3.2,z,'#8b90a8',.1],[geo,2.6,.5,2.6,x,groundY+.2,z,'#8b90a8',.1],[geo,.3,.3,.3,x,-1.9,z+(z>8?.6:-.6),'#ffcc45',1.4]);
+ lasting.add(legSets[key]=bake(legs));return legSets[key]
+}
 function land(g,type,a,b,edge,crack='#000000',shine='#000000'){
  const map=type<3?print('ground'+type,1024,1024,tileCode(type),{wrapT:THREE.RepeatWrapping,anisotropy:8}):null;
  const uniforms={map:{value:map},s:{value:g.userData.sun},a:colour(a),b:colour(b),edge:colour(edge),crack:colour(crack),shine:colour(shine)},defines=groundDefines(type);
  g.userData.ground={uniforms,defines};
  const m=new THREE.Mesh(farOut,pixel?pixelGround():groundMat(type,uniforms,defines));m.position.set(12,groundY,8);m.renderOrder=1;m.frustumCulled=false;g.add(m);
- mesh(g,bake(legs),lit({vertexColors:true},'sky'),false)
+ g.userData.legs=mesh(g,legsNow(),lit({vertexColors:true},'sky'),false);g.userData.legs.position.set(-grown.value.x,0,-grown.value.y)
 }
 
 // Black hole. The way light bends around it is worked out once: for every point of the picture the place where its ray
@@ -653,17 +661,17 @@ function pixelRocks(g,list){
  m.index=board.index;m.setAttribute('position',board.attributes.position);m.setAttribute('uv',board.attributes.uv);m.setAttribute('spot_',spots);m.setAttribute('kind_',kinds);m.instanceCount=list.length;
  const o=new THREE.Mesh(m,pixelRock(g.userData.sun));o.frustumCulled=false;o.renderOrder=4;g.add(o);list.sort((a,b)=>b.far-a.far);
  return t=>{
-  list.forEach((r,i)=>{const a=r.a+t*r.v;spots.setXYZW(i,12+Math.cos(a)*r.far,r.y,8+Math.sin(a)*r.far,r.size);kinds.setXY(i,((Math.floor(r.spin*9+t*r.turn*2.5)%rockTurns)+rockTurns)%rockTurns,i%3)});
+  list.forEach((r,i)=>{const a=r.a+t*r.v,far=r.far+(r.near?grown.value.x:0);spots.setXYZW(i,12+Math.cos(a)*far,r.y,8+Math.sin(a)*far,r.size);kinds.setXY(i,((Math.floor(r.spin*9+t*r.turn*2.5)%rockTurns)+rockTurns)%rockTurns,i%3)});
   spots.needsUpdate=kinds.needsUpdate=true
  }
 }
 function rocks(g){
  const each=44,rand=seedRandom(5),o=new THREE.Object3D(),material=pixel?null:rockMat(g.userData.sun),kinds=pixel?[]:rockGeos.map(r=>{const m=new THREE.InstancedMesh(r,material,each);m.frustumCulled=false;m.renderOrder=3;g.add(m);return m});
- const list=Array.from({length:each*3},(_,i)=>{const near=i%5<2,far=near?30+rand()*24:56+rand()*95;return {a:rand()*6.283,far,y:(rand()-.42)*far*(near?.3:.2),size:(.35+rand()*rand()*1.9)*(.55+far/55),v:(.6+rand())*.1/Math.sqrt(far),spin:rand()*6,turn:(rand()-.5)*.16}});
+ const list=Array.from({length:each*3},(_,i)=>{const near=i%5<2,far=near?30+rand()*24:56+rand()*95;return {a:rand()*6.283,far,near,y:(rand()-.42)*far*(near?.3:.2),size:(.35+rand()*rand()*1.9)*(.55+far/55),v:(.6+rand())*.1/Math.sqrt(far),spin:rand()*6,turn:(rand()-.5)*.16}});
  if(pixel)return pixelRocks(g,list);
  return t=>{
   // all of them drift the same way round, the near ones faster
-  list.forEach((r,i)=>{const a=r.a+t*r.v;o.position.set(12+Math.cos(a)*r.far,r.y,8+Math.sin(a)*r.far);o.rotation.set(r.spin+t*r.turn,t*r.turn*.7+r.spin,r.spin*2);o.scale.setScalar(r.size);o.updateMatrix();kinds[i%3].setMatrixAt(i/3|0,o.matrix)});
+  list.forEach((r,i)=>{const a=r.a+t*r.v,far=r.far+(r.near?grown.value.x:0);o.position.set(12+Math.cos(a)*far,r.y,8+Math.sin(a)*far);o.rotation.set(r.spin+t*r.turn,t*r.turn*.7+r.spin,r.spin*2);o.scale.setScalar(r.size);o.updateMatrix();kinds[i%3].setMatrixAt(i/3|0,o.matrix)});
   for(const m of kinds)m.instanceMatrix.needsUpdate=true
  }
 }
@@ -707,8 +715,8 @@ function drawings(id){
  const t=sheets[key]=new THREE.CanvasTexture(c);t.premultiplyAlpha=true;t.generateMipmaps=!pixel;t.minFilter=pixel?THREE.LinearFilter:THREE.LinearMipmapLinearFilter;return t
 }
 // spot_: heading, height (clouds: angle, else metres), distance, pale. tile_: place in the sheet. move_: turn, phase, swing, 1 = flaps, 2 = falls, 3 = rises
-const floatMat=(id,clouds)=>shader({grid,newest,N,board:{value:drawings(id)},haze:colour(looks[id].fog),hard:{value:pixel?1:0},clouds:{value:clouds?1:0}},`attribute vec4 spot_,tile_,move_;uniform float flow,N,clouds;varying vec2 q;varying vec3 e;varying vec4 tile;varying float pale;
-void main(){float a=spot_.x+flow*move_.x,r=spot_.z,t=flow+move_.y*40.;vec3 f=vec3(sin(a),0.,-cos(a)),side=vec3(cos(a),0.,sin(a)),up=vec3(0.,1.,0.),m=vec3(12.,4.,8.);
+const floatMat=(id,clouds)=>shader({grid,newest,N,board:{value:drawings(id)},haze:colour(looks[id].fog),hard:{value:pixel?1:0},clouds:{value:clouds?1:0}},`attribute vec4 spot_,tile_,move_;uniform float flow,N,clouds;uniform vec2 grown;varying vec2 q;varying vec3 e;varying vec4 tile;varying float pale;
+void main(){float a=spot_.x+flow*move_.x,r=spot_.z+(1.-clouds)*grown.x,t=flow+move_.y*40.;vec3 f=vec3(sin(a),0.,-cos(a)),side=vec3(cos(a),0.,sin(a)),up=vec3(0.,1.,0.),m=vec3(12.+grown.x,4.,8.+grown.y);
 if(clouds>.5){f=vec3(sin(a)*cos(spot_.y),sin(spot_.y),-cos(a)*cos(spot_.y));up=cross(side,f);m+=f*r;}
 else{float y=spot_.y+sin(t*.5)*move_.z;if(move_.w>1.5)y=14.-mod((move_.w<2.5?t:-t)*.45+spot_.y,20.);m+=f*r+vec3(0.,y,0.)+side*sin(t*.35)*move_.z*1.5;}
 tile=tile_;if(move_.w==1.&&fract(t*.55)>.62&&fract(t*2.2)>.5)tile.x+=32.;
@@ -969,7 +977,7 @@ function unveil(){
 applySky=id=>{
  const s=pickSky(id);if(now?.s===s)return;
  if(now)freeSky(now);
- now=make(s);scene.add(now.g);now.move?.(flow.value);unveil();fogReady=false // the fog changes at once too
+ now=make(s);now.g.position.set(grown.value.x,0,grown.value.y);scene.add(now.g);now.move?.(flow.value);unveil();fogReady=false // the fog changes at once too
 };
 onSetting((k,v)=>{
  if(k==='quality'&&!pixel)unveil();
@@ -1002,6 +1010,7 @@ const pics={},lens=new THREE.PerspectiveCamera(52,16/9,.1,230);let redraw=false;
 function photo(s){
  const w=Math.min(pixel?384:480,canvas.width),h=Math.min(pixel?216:270,canvas.height),pic=document.createElement('canvas');pic.width=w;pic.height=h;
  if(pixel)N.value=looks[s.id].cloud?528:tiny; // larger squares in a small picture
+ const size_=grown.value.clone();grown.value.set(0,0); // always as around the normal map
  const mine=make(s);
  const seen=scene.children.map(c=>[c,c.visible]),was=[hide.value,newest.value],size=renderer.getSize(new THREE.Vector2()),r=renderer.getPixelRatio();
  const [turn,tip]=looks[s.id].view,fogWas=scene.fog.color.clone(),shiftWas=shift.value.clone();
@@ -1014,7 +1023,7 @@ function photo(s){
  renderer.shadowMap.autoUpdate=false;renderer.setViewport(0,0,w/r,h/r);renderer.setScissor(0,0,w/r,h/r);renderer.setScissorTest(true);
  renderer.render(scene,lens);pic.getContext('2d').drawImage(canvas,0,canvas.height-h,w,h,0,0,w,h);
  renderer.setScissorTest(false);renderer.setViewport(0,0,size.x,size.y);renderer.shadowMap.autoUpdate=true;
- freeSky(mine);N.value=fullN;
+ freeSky(mine);N.value=fullN;grown.value.copy(size_);
  for(const [c,v] of seen)c.visible=v;
  [hide.value,newest.value]=was;if(now)unveil();scene.fog.color.copy(fogWas);fogTint.value.copy(fogWas);shift.value.copy(shiftWas);
  heaven.position.copy(camera.position);grain.value=r;dirty=true;
@@ -1029,17 +1038,23 @@ skyPreview=(c,id)=>{
 canvas.addEventListener('webglcontextrestored',()=>{const s=now.s;freeSky(now);shelf.clear();rockSheet=null;for(const id in looks){delete pixelPaint[id];delete finishers[id]}now=null;applySky(s.id)});
 
 // station under the maze, wings and masts
-const hullParts=[[geo,25.6,.7,17.6,12,-.56,8,'#2c2f48',.1],[geo,22,.8,14,12,-1.2,8,'#1f2136',.1]];
-for(const x of [-1,25])for(const z of [3,12]){
+function hullFor(c,r){
+const mx=(c-1)/2,mz=(r-1)/2,hullParts=[[geo,c+.6,.7,r+.6,mx,-.56,mz,'#2c2f48',.1],[geo,c-3,.8,r-3,mx,-1.2,mz,'#1f2136',.1]];
+for(const x of [-1,c])for(const z of [3,r-5]){
  const s=x<0?-1:1;hullParts.push([geo,2,.14,.2,x+s*.4,-.4,z,'#8b90a8',.1]);
  for(let i=0;i<3;i++)hullParts.push([geo,1.7,.07,3.4,x+s*(2+i*1.9),-.4,z,i%2?'#1c4c9c':'#2360bd',.05],[geo,.06,.09,3.4,x+s*(2+i*1.9),-.39,z,'#a9c8ff',.4])
 }
 // masts, far enough out that the camera never hits one
-for(const [x,z] of [[-1.5,-3.4],[25.5,-3.4],[12,-3.4],[-1.5,19.6],[25.5,19.6]])hullParts.push([geo,.14,.14,3.4,x,-.4,z<0?z+1.6:z-1.6,'#8b90a8',.1]),hullParts.push([geo,.16,3,.16,x,1,z,'#8b90a8',.1],[geo,.7,.08,.08,x,2.2,z,'#8b90a8',.1],[geo,.22,.22,.22,x,2.6,z,'#fff2c3',1.6]);
-const hull=mesh(scene,bake(hullParts),lit({vertexColors:true}),false);
+for(const [x,z] of [[-1.5,-3.4],[c+.5,-3.4],[mx,-3.4],[-1.5,r+2.6],[c+.5,r+2.6]])hullParts.push([geo,.14,.14,3.4,x,-.4,z<0?z+1.6:z-1.6,'#8b90a8',.1]),hullParts.push([geo,.16,3,.16,x,1,z,'#8b90a8',.1],[geo,.7,.08,.08,x,2.2,z,'#8b90a8',.1],[geo,.22,.22,.22,x,2.6,z,'#fff2c3',1.6]);
+return bake(hullParts)
+}
+const hulls={2517:hullFor(25,17)},hull=mesh(scene,hulls[2517],lit({vertexColors:true}),false);
 // the calm skies have a clean platform instead: a light edge and a body that gets smaller step by step
 const deckSteps=[[25.6,.42,17.6,-.42],[25.2,.5,17.2,-.88],[24.2,.5,16.2,-1.38],[22.2,.5,14.2,-1.88],[19.2,.5,11.2,-2.38],[15.2,.5,7.2,-2.88]],deck=new THREE.InstancedMesh(geo,lit({}),deckSteps.length);
-deckSteps.forEach(([w,h,d,y],i)=>{const m=new THREE.Matrix4().makeScale(w,h,d);m.setPosition(12,y,8);deck.setMatrixAt(i,m);deck.setColorAt(i,tint.set('#fff'))});deck.frustumCulled=false;scene.add(deck);
+function fitDeck(){
+ const {x,y:z}=grown.value;deckSteps.forEach(([w,h,d,y],i)=>{const m=new THREE.Matrix4().makeScale(w+x*2,h,d+z*2);m.setPosition(12+x,y,8+z);deck.setMatrixAt(i,m)});deck.instanceMatrix.needsUpdate=true
+}
+fitDeck();deckSteps.forEach((_,i)=>deck.setColorAt(i,tint.set('#fff')));deck.frustumCulled=false;scene.add(deck);
 // astronauts
 const S='#eef0fa',D='#8f96b5',O='#ff9f3d',man=[
  [geo,.5,.55,.34,0,0,0,S,.25],[geo,.44,.5,.24,0,.04,-.29,D,.2],[geo,.3,.16,.05,0,.04,.19,D,.2],[geo,.08,.06,.03,-.06,.05,.22,'#ff5a4a',1],[geo,.08,.06,.03,.06,.05,.22,'#5affc0',1],
@@ -1053,7 +1068,7 @@ function drift(t){
  for(let i=0;i<crowd;i++){
   const a=i/crowd*6.283+t*(.02+i%3*.005),out=1+i%3*.13;
   // slow rings around the station
-  who.position.set(12+Math.cos(a)*18.5*out,[3.2,1.2,4.3,3.6][i%4]+Math.sin(t*.3+i*2)*.7,8+Math.sin(a)*13.5*out);
+  who.position.set(12+grown.value.x+Math.cos(a)*(18.5+grown.value.x)*out,[3.2,1.2,4.3,3.6][i%4]+Math.sin(t*.3+i*2)*.7,8+grown.value.y+Math.sin(a)*(13.5+grown.value.y)*out);
   who.rotation.set(t*.16+i,t*.21+i*2,Math.sin(t*.15+i)*1.1);
   // shrink if too close to the camera
   who.scale.setScalar((1.2+i%3*.2)*smooth((who.position.distanceTo(camera.position)-6)/6)+.001);
@@ -1061,11 +1076,20 @@ function drift(t){
  }
  men.instanceMatrix.needsUpdate=true
 }
+// another size of map: a hull, legs and a platform that fit, and the sky around the new middle
+let fitted=2517;
+function fitStation(){
+ const g=now.g.userData,legs=g.legs;fitted=mazeSize();grown.value.set((cols-25)/2,(rows-17)/2);
+ hull.geometry=hulls[fitted]||=hullFor(cols,rows);fitDeck();
+ now.g.position.set(grown.value.x,0,grown.value.y);if(legs){legs.geometry=legsNow();legs.position.set(-grown.value.x,0,-grown.value.y)}
+ if(pixel&&g.ground)paintGrid(now.s,now.g) // the shadow of the station on the ground
+}
 scenery.push({
  frame(t,dt,r,thick){
+  if(fitted!==mazeSize())fitStation();
   flow.value+=dt*(still.matches?.15:1);const at=flow.value,lift=looks[now.s.id].lift??.1;
   heaven.position.copy(camera.position);fogTint.value.copy(scene.fog.color);hide.value=thick*.6;
-  shift.value.set(camera.position.x-12,camera.position.y-10,camera.position.z-14);grain.value=renderer.getPixelRatio();
+  shift.value.set(camera.position.x-12-grown.value.x,camera.position.y-10,camera.position.z-14-grown.value.y);grain.value=renderer.getPixelRatio();
   if(!lift||still.matches)for(const m of meteors)m.visible=false;else fly(at,thick,lift);
   now.move?.(at);pixel?pixelSteps():paintMore(now.s);const guests=now.g.userData.guests;men.visible=!!setting('astronauts')&&!guests;if(men.visible)drift(at);if(guests)guests.visible=!!setting('astronauts')
  }

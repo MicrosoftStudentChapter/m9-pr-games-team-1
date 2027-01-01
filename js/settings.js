@@ -8,6 +8,10 @@ const settingDefaults={
  motion:'first',     // 'first' (version 1 movement and camera) or 'second' (version 2)
  maze:'random',      // 'random' (a new map for every try) or 'daily' (the same maps all day for everybody)
  mapStyle:'mix',     // kind of map, see maps in js/maze.js, or 'mix'
+ mapSize:'normal',   // 'normal', 'big' or 'huge', see mapSizes in js/maze.js. counts from the next round
+ twins:true,         // bigger maps: the same crystal in two places in the first rounds
+ laterFog:true,      // bigger maps: thicker fog once there is only one crystal
+ difficulty:'normal',// 'easy', 'normal', 'hard' or 'insane', see difficulties in js/enemies.js. counts from the next round
  guards:4,           // how many guardians, 2 to 5. counts from the next round
  vibration:true,     // controller vibration
  aura:true,          // red light around guardians

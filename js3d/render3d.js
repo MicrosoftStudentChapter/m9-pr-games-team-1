@@ -24,8 +24,14 @@ renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 const scene=new THREE.Scene();scene.background=new THREE.Color('#0b2f30');scene.fog=new THREE.Fog('#0b2f30',10,36);
 const camera=new THREE.PerspectiveCamera(80,1,.1,220);
 const sky=new THREE.HemisphereLight('#dfe6ff','#4a3f66',1.5);scene.add(sky);
-const sun=new THREE.DirectionalLight('#fff0d6',2.6);sun.position.set(4,17,1);sun.target.position.set(12,0,8);scene.add(sun,sun.target);
-Object.assign(sun.shadow.camera,{left:-17,right:17,top:14,bottom:-14,near:1,far:34});
+const sun=new THREE.DirectionalLight('#fff0d6',2.6);scene.add(sun,sun.target);
+// The maps come in three sizes, cols x rows in js/maze.js. The sun and its shadows cover a map of c by r tiles
+function fitSun(c,r){
+ const x=(c-25)/2,y=(r-17)/2,wide=17+x*.7+y*.8,tall=14+x*.68+y*.6;
+ sun.position.set(4+x,17,1+y);sun.target.position.set(12+x,0,8+y);
+ Object.assign(sun.shadow.camera,{left:-wide,right:wide,top:tall,bottom:-tall,near:1,far:34+(x+y)*.4});sun.shadow.camera.updateProjectionMatrix()
+}
+fitSun(cols,rows);
 sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0006;sun.shadow.normalBias=.02;
 const lamp=new THREE.PointLight('#ffb347',3,7);scene.add(lamp);
 const flash=new THREE.PointLight('#ffffff',0,7);scene.add(flash);
@@ -369,7 +375,7 @@ function tiles(material,count,cast,parent=maze){
  if(shape!==geo)for(const [k,n] of [['ink',3],['strip',3],['cell',1]])shape.setAttribute(k,new THREE.InstancedBufferAttribute(new Float32Array(count*n),n));
  return m
 }
-const mazeSet=parent=>[tiles(floorMat,W*H,false,parent),tiles(wallMat,W*H,true,parent),tiles(capMat,W*H,true,parent),tiles(trimMat,W*H*3,false,parent)];
+const mazeSet=(parent,n=W*H)=>[tiles(floorMat,n,false,parent),tiles(wallMat,n,true,parent),tiles(capMat,n,true,parent),tiles(trimMat,n*3,false,parent)];
 const [floorMesh,wallMesh,capMesh,trimMesh]=mazeSet(maze);
 const spot=new THREE.Object3D();
 function put(m,x,y,z,w,h,d){
@@ -379,20 +385,20 @@ function put(m,x,y,z,w,h,d){
 const placeHash=(n,k)=>{const v=Math.sin(n*127.1+k*311.7)*43758.5453;return v-Math.floor(v)};
 // Blocks of wall that belong together. The rim is cut into pieces of eight. Returns the block of every tile and picks one of num colours for each,
 // not the one of a block across the corridor.
-function wallBlocks(free,num){
- const of=new Int16Array(W*H).fill(-1),blocks=[],rim=[];
- for(let x=0;x<W;x++)rim.push(id(x,0));for(let y=1;y<H;y++)rim.push(id(W-1,y));
- for(let x=W-2;x>=0;x--)rim.push(id(x,H-1));for(let y=H-2;y>0;y--)rim.push(id(0,y));
+function wallBlocks(free,num,C,R){
+ const of=new Int16Array(C*R).fill(-1),blocks=[],rim=[];
+ for(let x=0;x<C;x++)rim.push(x);for(let y=1;y<R;y++)rim.push(y*C+C-1);
+ for(let x=C-2;x>=0;x--)rim.push((R-1)*C+x);for(let y=R-2;y>0;y--)rim.push(y*C);
  rim.forEach((n,i)=>{of[n]=i>>3;(blocks[i>>3]||=[]).push(n)});
- for(let n=0;n<W*H;n++)if(of[n]<0&&!free(n)){
+ for(let n=0;n<C*R;n++)if(of[n]<0&&!free(n)){
   const list=[n],b=blocks.push(list)-1;of[n]=b;
-  for(const a of list)for(const v of [a+1,a-1,a+W,a-W])if(of[v]<0&&!free(v)){of[v]=b;list.push(v)}
+  for(const a of list)for(const v of [a+1,a-1,a+C,a-C])if(of[v]<0&&!free(v)){of[v]=b;list.push(v)}
  }
  const used=Array(num).fill(0),color=[];
  blocks.forEach((list,b)=>{
   const near=new Set();
   for(const n of list)for(const [a,c] of dirs)for(const far of [1,2]){
-   const x=n%W+a*far,y=(n/W|0)+c*far,o=x<0||y<0||x>=W||y>=H?-1:of[y*W+x];
+   const x=n%C+a*far,y=(n/C|0)+c*far,o=x<0||y<0||x>=C||y>=R?-1:of[y*C+x];
    if(o>=0&&o!==b&&color[o]!=null)near.add(color[o])
   }
   let best=0,low=1e9;
@@ -402,34 +408,37 @@ function wallBlocks(free,num){
  return n=>[of[n],color[of[n]]]
 }
 const shades=list=>list.map(c=>new THREE.Color(c)),darkOf=c=>c.clone().multiplyScalar(.6);
-// Puts all tiles of a maze into a set of meshes. free(n) says if a tile is open, has(n) if there is one at all.
-function layMaze(set,free,th,many,has=()=>true){
+// Puts all tiles of a maze of C by R tiles into a set of meshes. open(n) says if a tile is open, has(n) if there is one at all.
+// In here the tiles are counted row by row, so a place looks the same whatever else the grid could hold
+function layMaze(set,open,th,many,has=()=>true,C=cols,R=rows){
+ const free=n=>open(id(n%C,Math.floor(n/C)));
  const [floors,walls,caps,trims]=set;for(const m of set)m.count=0;
  const wall=shades(many?th.walls:[th.wall]),cap=shades(many?th.caps:[th.calm?th.caps[0]:th.wall]),floor=shades(many?th.floors:[th.floor]),top=shades(many?th.tops:[th.top]);
  const wallInk=many?wall.map((c,i)=>wall[(i+1)%wall.length]):wall.map(darkOf),capInk=many?wall:cap.map(darkOf),floorInk=floor.map(c=>c.clone().lerp(mixer.set('#ffffff'),th.calm?.3:.055));
  // calm: every street of blocks has one colour, always in turn, and the rim is all in the first
- const street=[];if(th.calm)for(let y=0,k=0;y<H;y++){let road=false;for(let x=1;x<W;x++)road||=free(id(x,y))&&free(id(x-1,y));street[y]=road?k++:k}
- const block=th.calm?n=>{const x=n%W,y=n/W|0;return [0,!x||!y||x===W-1||y===H-1?0:street[y]%wall.length]}:wallBlocks(free,wall.length);
+ const street=[];if(th.calm)for(let y=0,k=0;y<R;y++){let road=false;for(let x=1;x<C;x++)road||=free(y*C+x)&&free(y*C+x-1);street[y]=road?k++:k}
+ const block=th.calm?n=>{const x=n%C,y=n/C|0;return [0,!x||!y||x===C-1||y===R-1?0:street[y]%wall.length]}:wallBlocks(free,wall.length,C,R);
  const tint=(m,color,ink,strip,cell)=>{
   const i=m.count,a=m.geometry.attributes;m.setColorAt(i,color);ink.toArray(a.ink.array,i*3);strip.toArray(a.strip.array,i*3);a.cell.array[i]=cell
  };
- for(let y=0;y<H;y++)for(let x=0;x<W;x++){
-  const n=id(x,y);if(!has(n))continue;
+ const wide=Math.round(C/8),areas=wide*Math.round(R/8);
+ for(let y=0;y<R;y++)for(let x=0;x<C;x++){
+  const n=y*C+x;if(!has(id(x,y)))continue;
   if(free(n)){
-   // floor: six areas, each one with its own shade
+   // floor: areas of about eight by eight, each one with its own shade
    let area=0,near=1e9;
-   for(let k=0;k<6;k++){const d=Math.hypot(x-(k%3*8+4+placeHash(k,1)*2-1),y-((k/3|0)*8+4+placeHash(k,2)*2-1));if(d<near){near=d;area=k}}
-   const c=(area%3+(area/3|0)*2)%floor.length,across=free(n+1)||free(n-1),along=free(n+W)||free(n-W),ways=free(n+1)+free(n-1)+free(n+W)+free(n-W),h=placeHash(n,3);
+   for(let k=0;k<areas;k++){const d=Math.hypot(x-(k%wide*8+4+placeHash(k,1)*2-1),y-((k/wide|0)*8+4+placeHash(k,2)*2-1));if(d<near){near=d;area=k}}
+   const c=(area%wide+(area/wide|0)*2)%floor.length,across=free(n+1)||free(n-1),along=free(n+C)||free(n-C),ways=free(n+1)+free(n-1)+free(n+C)+free(n-C),h=placeHash(n,3);
    tint(floors,floor[c],floorInk[c],top[c%top.length],th.calm?ways>2?22:across&&along?19:across?20:21:ways>2?13:across&&along?11:h<.14?10:h<.24?12:across?14:15);
    put(floors,x,-.1,y,1,.2,1);continue
   }
-  const [b,c]=block(n),high=!x||!y||x===W-1||y===H-1?1.4:1,h=placeHash(n,4),main=placeHash(b,5);
+  const [b,c]=block(n),high=!x||!y||x===C-1||y===R-1?1.4:1,h=placeHash(n,4),main=placeHash(b,5);
   // one drawing for the whole block, now and then a light or a vent
-  tint(walls,wall[c],wallInk[c],top[c%top.length],th.calm?Math.abs(x-(W>>1))%4||y%2?16:17:h<.2?2:h<.34?1:[0,3,4,5][main*4|0]);put(walls,x,high/2,y,1,high,1);
+  tint(walls,wall[c],wallInk[c],top[c%top.length],th.calm?Math.abs(x-(C>>1))%4||y%2?16:17:h<.2?2:h<.34?1:[0,3,4,5][main*4|0]);put(walls,x,high/2,y,1,high,1);
   tint(caps,cap[c],capInk[c],top[c%top.length],th.calm?18:h>.9?8:h>.78?9:main<.5?6:7);put(caps,x,high+.05,y,1,.1,1);
   // light strips along corridors
   dirs.forEach(([dx,dy])=>{
-   if(x+dx<0||y+dy<0||x+dx>=W||y+dy>=H||!free(id(x+dx,y+dy)))return;
+   if(x+dx<0||y+dy<0||x+dx>=C||y+dy>=R||!free(n+dx+dy*C))return;
    trims.setColorAt(trims.count,top[c%top.length]);put(trims,x+dx*.5,high+.01,y+dy*.5,dx?.035:1,.035,dy?.035:1);
    if(!th.calm&&(x*5+y*11+dx)%9===0){trims.setColorAt(trims.count,top[c%top.length]);put(trims,x+dx*.52,.62,y+dy*.52,dx?.06:.12,.26,dy?.06:.12)}
   })
@@ -440,9 +449,14 @@ function layMaze(set,free,th,many,has=()=>true){
  }
 }
 trimMesh.receiveShadow=false;
-let built=false;
+let built=0; // size of the maze that stands there
+const mazeSize=()=>cols*100+rows,mapScale=()=>Math.max(cols/25,rows/17);
 function buildMaze(){
- built=true;paint();
+ if(built!==mazeSize()){
+  built=mazeSize();fitSun(cols,rows);pads.forEach((m,i)=>m.position.set(i*(cols-1),1.5,rows-1));
+  if(!round)shared.focus.value.set((cols-1)/2,(rows-1)/2)
+ }
+ paint();
  layMaze([floorMesh,wallMesh,capMesh,trimMesh],n=>paths.has(n),painted,setting('arenaColors'));
  for(let n=0;n<W*H;n++){for(let i=0;i<3;i++)spillData[n*4+i]=0;spillData[n*4+3]=paths.has(n)?255:0}
  if(typeof decorate==='function')decorate();
@@ -461,19 +475,19 @@ let arenaPreview;
  let set,target,light;
  const photo=th=>{
   if(!set){
-   set=mazeSet(group);set[3].receiveShadow=false;
+   set=mazeSet(group,425);set[3].receiveShadow=false;
    const data=new Uint8Array(W*H*8);for(const n of open)data[n*4+3]=255;
    light=new THREE.DataTexture(data,W,H*2);light.needsUpdate=true;
    target=new THREE.WebGLRenderTarget(w,h,{colorSpace:THREE.SRGBColorSpace});target.isXRRenderTarget=true // same colours as on the screen
   }
-  layMaze(set,n=>open.has(n),th,true,n=>there.has(n));
+  layMaze(set,n=>open.has(n),th,true,n=>there.has(n),25,17);
   const seen=scene.children.map(c=>[c,c.visible]),fog=scene.fog.color.clone(),back=scene.background,power=[lamp.intensity,flash.intensity,sky.intensity,sun.intensity],tone=lamp.color.clone(),stand=lamp.position.clone(),high=sun.position.clone(),dark=shared.shade.value.clone(),was=Object.keys(shared).map(k=>[k,shared[k].value]);
   const lights=[sky.color.getHex(),sky.groundColor.getHex(),sun.color.getHex()];
   try{
    for(const c of scene.children)c.visible=!!c.isLight||c===group;
    Object.assign(shared.spill,{value:light});shared.mist.value=new THREE.Vector2(60,90);
    shared.aura.value=shared.waveOn.value=shared.litOn.value=shared.peek.value=shared.thick.value=shared.high.value=0;shared.lampOn.value=.9;
-   sky.color.set('#dfe6ff');sky.groundColor.set('#4a3f66');sun.color.set('#fff0d6');sun.position.set(7,14,17);lamp.position.set(ox+6,2,oy+5);lamp.color.set(th.top);daylight(th);lamp.intensity=9-8*shared.day.value;flash.intensity=0;
+   sky.color.set('#dfe6ff');sky.groundColor.set('#4a3f66');sun.color.set('#fff0d6');fitSun(25,17);sun.position.set(7,14,17);lamp.position.set(ox+6,2,oy+5);lamp.color.set(th.top);daylight(th);lamp.intensity=9-8*shared.day.value;flash.intensity=0;
    scene.fog.color.set(th.bg).lerp(mixer.set(th.neb),.16);if(th.day)scene.fog.color.copy(mixer.set(th.bg));scene.background=scene.fog.color;
    renderer.setRenderTarget(target);renderer.render(scene,lens);
    const data=new Uint8Array(w*h*4);renderer.readRenderTargetPixels(target,0,0,w,h,data);
@@ -485,7 +499,7 @@ let arenaPreview;
   }finally{
    renderer.setRenderTarget(null);
    for(const [c,v] of seen)c.visible=v;for(const [k,v] of was)shared[k].value=v;
-   [lamp.intensity,flash.intensity,sky.intensity,sun.intensity]=power;shared.shade.value.copy(dark);lamp.color.copy(tone);lamp.position.copy(stand);sun.position.copy(high);sky.color.setHex(lights[0]);sky.groundColor.setHex(lights[1]);sun.color.setHex(lights[2]);
+   [lamp.intensity,flash.intensity,sky.intensity,sun.intensity]=power;shared.shade.value.copy(dark);lamp.color.copy(tone);lamp.position.copy(stand);fitSun(cols,rows);sun.position.copy(high);sky.color.setHex(lights[0]);sky.groundColor.setHex(lights[1]);sun.color.setHex(lights[2]);
    scene.fog.color.copy(fog);scene.background=back
   }
  };
@@ -571,8 +585,9 @@ function pickup(geometry,beamWidth,beamHeight){
  const base=mesh(g,flatRing,light(THREE.MeshBasicMaterial,{opacity:.8,side:THREE.DoubleSide}),false);base.rotation.x=-Math.PI/2;
  g.add(glare,beam);return {g,m,glare,beam,base,mats:[glare.material,beam.material,base.material]}
 }
-// only one crystal is out at a time. its beam is tall, so it shows from far away
-const prize=pickup(gemModels[0],1.1,7.5);
+// Only one crystal is out at a time, its beam is tall, so it shows from far away.
+// On a big map it can lie in two places, so there are two of them
+const prizes=[0,1].map(()=>pickup(gemModels[0],1.1,7.5)),prizeOf=(r,n)=>prizes[r.twin&&r.twin.n===n?1:0];
 
 // shield pickup
 const shieldArt=['wwwwwwwww','wbbbibbbw','wbbbibbbw','wbiiiiibw','wbbbibbbw','wbbbibbbw','.wbbibbw.','..wbbbw..','...wbw...','....w....'];
@@ -801,17 +816,22 @@ function drawRound(r,t,dt){
   f.halo.visible=aura;f.halo.material.opacity=.55+.08*pulse;put(shade,o.x,.02,o.z,1.05,1,1.05)
  });
  shade.instanceMatrix.needsUpdate=true;
- prize.g.visible=false;
- for(const g of r.gems){const [x,y]=point(g);placeGem(prize,x,.7+Math.sin(t*3+x)*.09,y,[...r.used].indexOf(g),t);prize.beam.visible=prize.base.visible=true}
+ for(const s of prizes)s.g.visible=false;
+ for(const g of r.gems){const [x,y]=point(g),s=prizeOf(r,g);placeGem(s,x,.7+Math.sin(t*3+x)*.09,y,kindOf(r,g),t);s.beam.visible=s.base.visible=true}
  for(const f of r.flights){
-  const [x,y]=point(f.n),v=Math.min(1,f.age/.72);
-  placeGem(prize,24+(x-24)*v,2.1+(.65-2.1)*v+Math.sin(Math.PI*v)*3,16+(y-16)*v,[...r.used].indexOf(f.n),t);prize.beam.visible=true;prize.base.visible=false
+  const [x,y]=point(f.n),s=prizeOf(r,f.n),v=Math.min(1,f.age/.72),a=cols-1,b=rows-1; // from the launch pad
+  placeGem(s,a+(x-a)*v,2.1+(.65-2.1)*v+Math.sin(Math.PI*v)*3,b+(y-b)*v,kindOf(r,f.n),t);s.beam.visible=true;s.base.visible=false
+ }
+ // one of two is taken: the other one pops as well
+ if(r.twinAt!==twinSeen){
+  twinSeen=r.twinAt;
+  if(twinSeen&&r.time-twinSeen[2]<.5)burst(round,twinSeen[0],twinSeen[1],crystals[twinSeen[3]][3],20)
  }
  drawShield(r,t,dt);drawNear(r,dt)
 }
 // near miss: streaks rush past the runner on the guardian's side
 const streaks=swarm(geo,14),dashes=Array.from({length:14},()=>({x:0,y:0,z:0,dx:0,dy:0,life:0}));
-let nearSeen;
+let nearSeen,twinSeen;
 function drawNear(r,dt){
  if(r.nearAt!==nearSeen){
   nearSeen=r.nearAt;
@@ -925,9 +945,10 @@ function aimCamera(r,playing,t,dt){
   if(playing)follow(r.p,0,true)
  }
  shotTime+=dt;
- const tall=w<h?1.5:1;
+ // a bigger map is seen from further away
+ const size=mapScale(),tall=w<h?1.5:1;shotMenu.x=shotWide.x=(cols-1)/2;shotMenu.z=shotWide.z=(rows-1)/2;
  if(playing){
-  follow(r.p,dt);const ease=gliding()?1:0;shotPlay.x=r.p.x+rig.x*ease;shotPlay.z=r.p.y+rig.z*ease;shotPlay.turn=swing.at;shotWide.away=22.7*tall;
+  follow(r.p,dt);const ease=gliding()?1:0;shotPlay.x=r.p.x+rig.x*ease;shotPlay.z=r.p.y+rig.z*ease;shotPlay.turn=swing.at;shotWide.away=22.7*tall*size;
   const near=dropIn?smooth((shotTime+.25)/1.6):smooth((2.2-r.ready)/2.1);
   if(dropIn)blendShots(shotFrom,shotPlay,near);
   else if(near<1){blendShots(shotFrom,shotWide,smooth(shotTime/1.15));blendShots(n,shotPlay,near)}else Object.assign(n,shotPlay);
@@ -939,7 +960,7 @@ function aimCamera(r,playing,t,dt){
   }
  }else{
   // Saturn stays beside the logo
-  const a=Math.sin(t*.1)*.5;shotMenu.turn=Math.PI+(w<h?a:a*.5-.32);shotMenu.away=20.7*tall;blendShots(shotFrom,shotMenu,smooth(shotTime/2.2));
+  const a=Math.sin(t*.1)*.5;shotMenu.turn=Math.PI+(w<h?a:a*.5-.32);shotMenu.away=20.7*tall*size;blendShots(shotFrom,shotMenu,smooth(shotTime/2.2));
   shared.peek.value=Math.max(0,shared.peek.value-dt*3)
  }
  yaw=n.turn;
@@ -954,14 +975,16 @@ function aimCamera(r,playing,t,dt){
  else if(quake>.002){camera.position.x+=Math.sin(t*31)*quake*.22;camera.position.y+=Math.cos(t*37)*quake*.16}
 }
 // there from the start, full at 5 crystals, gone at 9. later rounds start thicker
-const fogAt=(taken,n)=>taken>=9?0:Math.min(1,.3+levelSteps(n)*.04+taken*.14);
-let thick=0;
+const fogAt=(taken,n,more=0)=>taken>=9?0:Math.max(0,.3+levelSteps(n)*.04+taken*.14+more);
+let thick=0,deep=0; // deep: what the difficulty adds on top of the thickest fog, 0 to 1
 function fogUp(r,playing,dt,snap){
- const want=!r||!playing||!setting('fog')?0:fogAt(r.taken,r.level)*(replaying(r)?.4:1);
+ const more=r?moreFog(r):0,all=!r||!playing||!setting('fog')?0:fogAt(r.taken,r.level,more),back=r&&replaying(r);
+ const want=Math.min(1,all)*(back?.4:1),over=back?0:Math.max(0,Math.min(1,Math.min(more,all-1)/.45));
  thick=snap?want:thick+(want-thick)*(1-Math.exp(-dt*(want<thick?3.5:1.4)));
+ deep=snap?over:deep+(over-deep)*(1-Math.exp(-dt*(over<deep?3.5:1.4)));
  // clear circle around the runner, in tiles
- const near=11-8.2*thick,far=1/((1-thick)/60+thick/8.5);
- shared.mist.value.set(near,far);shared.thick.value=thick;
+ const near=11-8.2*thick,far=1/((1-thick)/60+thick/(8.5-2.5*deep)),wide=1+(mapScale()-1)*(1-shared.peek.value); // a big map seen as a whole would drown in it
+ shared.mist.value.set(near*wide,far*wide);shared.thick.value=thick;
  // colours drift to the new theme
  const k=fogReady?1-Math.exp(-dt*3):1;fogReady=true;
  // a background can bring its own fog colour
@@ -996,13 +1019,13 @@ function render(t){
  if(!r&&!paths.size)carve();
  document.body.dataset.runner=r?r.p.hero:choice;
  if(r&&shown!==r){shown=r;newActors(r);buildMaze();rise=0}
- else if(!built||painted!==arenaNow())buildMaze();
+ else if(built!==mazeSize()||painted!==arenaNow())buildMaze();
  // the walls of a new maze rise out of the floor, under the fade of cut() in js/ui.js
  if(state!=='PAUSED')rise=Math.min(1,rise+dt*1.4);
  maze.scale.y=Math.max(.02,smooth(rise));
  const paused=state==='PAUSED',clock=paused?r.time:t;
  actors.visible=shade.visible=!!r;
- if(!r){shown=null;prize.g.visible=false;shieldItem.g.visible=ward.visible=halo.visible=false;bits.count=shards.count=dust.count=streaks.count=0;filmOff();flash.intensity=0}
+ if(!r){shown=null;for(const s of prizes)s.g.visible=false;shieldItem.g.visible=ward.visible=halo.visible=false;bits.count=shards.count=dust.count=streaks.count=0;filmOff();flash.intensity=0}
  const v=r?replayView(r):r; // what to draw: the round, or its last second again
  if(!inGame){
   if(state!=='DEMO')menuArt(t)

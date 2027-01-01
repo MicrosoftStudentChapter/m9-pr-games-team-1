@@ -1,11 +1,12 @@
 // mini map, smooth look. maze and rim are painted once, then only moved and turned. the pixel look is at the end
 const mapEl=$('#map'),mapPen=mapEl.getContext('2d'),mazeLayer=document.createElement('canvas'),rimLayer=document.createElement('canvas');
 const radarTiles=5.5; // radar radius in tiles
-let mapMode,mapArena,mapRound,mapStale=true,pix=null; // pix: the small picture of the pixel look
+let mapMode,mapArena,mapRound,mapSize=0,mapStale=true,pix=null; // pix: the small picture of the pixel look
 const blend=(a,b,k)=>'rgb('+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-k)+parseInt(b.slice(i,i+2),16)*k))+')';
 const mapInner=()=>mapEl.width/2*.88,mapBorder=()=>mapEl.width*.022;
 
 function fitMap(){
+ mapSize=mazeSize();
  const m=setting('map');mapMode=m==='off'||m==='full'?m:'radar';
  const pixel=setting('mapLook')!=='smooth';mapEl.className=mapMode+(pixel?' pixel':'');
  mapEl.style.width=mapEl.style.height='';
@@ -20,8 +21,8 @@ function fitMap(){
 }
 function paintMaze(u){
  const th=arenaNow(),g=mazeLayer.getContext('2d');
- mazeLayer.width=Math.ceil(W*u);mazeLayer.height=Math.ceil(H*u);
- g.fillStyle=blend(th.bg,'#000000',.25);g.fillRect(0,0,W*u,H*u);
+ mazeLayer.width=Math.ceil(cols*u);mazeLayer.height=Math.ceil(rows*u);
+ g.fillStyle=blend(th.bg,'#000000',.25);g.fillRect(0,0,cols*u,rows*u);
  g.beginPath();
  for(const n of paths){
   const x=(n%W+.5)*u,y=((n/W|0)+.5)*u;
@@ -75,13 +76,15 @@ function itemBlip(n,color,shield,t){
 }
 function drawMap(r,t){
  if(mapMode==='off'||!mapEl.width)return;
+ // the full map has the shape of the maze
+ if(mapMode==='full'&&mapSize!==mazeSize())return fitMap();
  if(pix)return drawPixels(r,t);
  const g=mapPen,v=view,w=mapEl.width,h=mapEl.height,full=mapMode==='full';
- const R=mapInner(),edge=full?mapBorder():0,u=full?(w-edge*2)/W:R/radarTiles;
+ const R=mapInner(),edge=full?mapBorder():0,u=full?Math.min((w-edge*2)/cols,h/rows):R/radarTiles;
  if(mapStale||mapRound!==r||mapArena!==arenaNow()){mapStale=false;mapRound=r;mapArena=arenaNow();paintMaze(u);paintRim()}
  // yaw Math.PI looks north, so nothing to turn there
  const turn=!full&&setting('mapRotate')!==false?yaw-Math.PI:0,cos=v.cos=Math.cos(turn),sin=v.sin=Math.sin(turn);
- const cx=v.cx=w/2,cy=v.cy=h/2,px=v.px=full?W/2:r.p.x+.5,py=v.py=full?H/2:r.p.y+.5,s=v.s=full?u*.62:R*.095;
+ const cx=v.cx=w/2,cy=v.cy=h/2,px=v.px=full?cols/2:r.p.x+.5,py=v.py=full?rows/2:r.p.y+.5,s=v.s=full?u*.62:R*.095;
  v.u=u;v.max=full?Infinity:R-s*.7;
  g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.clearRect(0,0,w,h);
  g.save();g.beginPath();
@@ -98,13 +101,9 @@ function drawMap(r,t){
  }
  if(r.shield!=null)itemBlip(r.shield,'#7fd6ff',true,t);
  if(setting('mapCrystals')){
-  let k=-1;
-  for(const n of r.used){
-   k++;
-   let flying=false;for(let i=0;i<r.flights.length;i++)if(r.flights[i].n===n)flying=true;
-   // blink while landing
-   if(flying?Math.floor(t*10)%2:r.gems.has(n))itemBlip(n,crystals[k][3],false,t)
-  }
+  for(const n of r.gems)itemBlip(n,crystals[kindOf(r,n)][3],false,t);
+  // blink while landing
+  if(Math.floor(t*10)%2)for(const f of r.flights)itemBlip(f.n,crystals[kindOf(r,f.n)][3],false,t)
  }
  // guardians on top
  if(setting('mapEnemies'))for(let i=0;i<r.foes.length;i++){
@@ -134,7 +133,7 @@ function fitPixels(){
  if(!cw)return;
  // whole screen pixels per map pixel, else some rows look thicker than others
  let k,w,h,u=cellSize;
- if(full){k=Math.max(1,Math.round(cw/156));u=Math.max(4,Math.round((cw/k-6)/W));w=W*u+6;h=H*u+6}
+ if(full){k=Math.max(1,Math.round(cw/156));u=Math.max(cols>25?3:4,Math.round((cw/k-6)/cols));w=cols*u+6;h=rows*u+6}
  else{k=Math.max(1,Math.round(cw/68));w=h=Math.max(60,Math.min(76,Math.round(cw/k/2)*2))}
  mapEl.width=w;mapEl.height=h;mapEl.style.width=w*k/s+'px';mapEl.style.height=h*k/s+'px';
  const image=mapPen.createImageData(w,h);
@@ -143,11 +142,11 @@ function fitPixels(){
 }
 const speck=(x,y,n)=>{const v=Math.sin(x*12.9+y*78.2+n*3.7)*437.58;return v-Math.floor(v)};
 function paintPixels(){
- const th=arenaNow(),{w,h,u,full,rim,inside}=pix,mw=W*u,mh=H*u,maze=pix.maze=new Uint32Array(mw*mh);
+ const th=arenaNow(),{w,h,u,full,rim,inside}=pix,mw=cols*u,mh=rows*u,maze=pix.maze=new Uint32Array(mw*mh);
  const road=[.5,.56,.62].map(k=>mixInk(th.bg,th.top,k)),edge=mixInk(th.top,'#ffffff',.25),block=[.02,.1,.18].map(k=>mixInk(th.wall,'#000000',.45-k)),lip=mixInk(th.wall,'#ffffff',.12),low=mixInk(th.wall,'#000000',.72);
  for(let y=0;y<mh;y++)for(let x=0;x<mw;x++){
   const cx=x/u|0,cy=y/u|0,ix=x%u,iy=y%u,free=paths.has(id(cx,cy)),k=speck(x>>1,y>>1,1)*3|0;
-  const next=(dx,dy)=>cx+dx>=0&&cy+dy>=0&&cx+dx<W&&cy+dy<H&&paths.has(id(cx+dx,cy+dy));
+  const next=(dx,dy)=>cx+dx>=0&&cy+dy>=0&&cx+dx<cols&&cy+dy<rows&&paths.has(id(cx+dx,cy+dy));
   if(free)maze[y*mw+x]=ix===0&&!next(-1,0)||ix===u-1&&!next(1,0)||iy===0&&!next(0,-1)||iy===u-1&&!next(0,1)?edge:road[k];
   else maze[y*mw+x]=iy===0||ix===0?lip:iy===u-1||ix===u-1?low:block[k] // little blocks with a light and a dark side
  }
@@ -211,7 +210,7 @@ function drawPixels(r,t){
  if(mapStale||mapRound!==r||mapArena!==arenaNow()){mapStale=false;mapRound=r;mapArena=arenaNow();paintPixels()}
  const real=!full&&setting('mapRotate')!==false?yaw-Math.PI:0,turn=Math.round(real/6.283185*turnSteps)*6.283185/turnSteps;
  const flat=v=>Math.abs(v)<1e-3?0:Math.abs(Math.abs(v)-1)<1e-3?Math.sign(v):v,cos=flat(Math.cos(turn)),sin=flat(Math.sin(turn));
- const cx=w/2,cy=h/2,px=full?W*u/2:Math.round((r.p.x+.5)*u),py=full?H*u/2:Math.round((r.p.y+.5)*u),mw=W*u,mh=H*u,maze=pix.maze,space=[ink('#05040f'),ink('#1c1b3a')];
+ const cx=w/2,cy=h/2,px=full?cols*u/2:Math.round((r.p.x+.5)*u),py=full?rows*u/2:Math.round((r.p.y+.5)*u),mw=cols*u,mh=rows*u,maze=pix.maze,space=[ink('#05040f'),ink('#1c1b3a')];
  for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i++){
   if(rim[i]||!inside[i]){out[i]=rim[i];continue}
   const dx=x+.5-cx,dy=y+.5-cy,mx=Math.floor(px+dx*cos+dy*sin),my=Math.floor(py-dx*sin+dy*cos);
@@ -232,8 +231,8 @@ function drawPixels(r,t){
  };
  if(r.shield!=null)item(r.shield,true);
  if(setting('mapCrystals')){
-  let k=-1;
-  for(const n of r.used){k++;const f=r.flights.some(q=>q.n===n);if(f?Math.floor(t*10)%2:r.gems.has(n))item(n,false,crystals[k][3])}
+  for(const n of r.gems)item(n,false,crystals[kindOf(r,n)][3]);
+  if(Math.floor(t*10)%2)for(const f of r.flights)item(f.n,false,crystals[kindOf(r,f.n)][3])
  }
  if(setting('mapEnemies'))r.foes.forEach((e,i)=>{
   const [x,y]=at(e.x,e.y);if(!full&&Math.hypot(x,y)>R-3)return;
