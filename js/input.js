@@ -28,14 +28,14 @@ function anyPress(){
  if(state==='DEMO'){unlock();menu();fx('ui');oldKeys=new Set(downKeys);return true}
  return skipReplay()
 }
-// back to the stall screen when nobody is there
+// back to the stall screen when nobody is there, see idle in js/settings.js
 let idleFrom=0;
 function idleCheck(){
  const idle=performance.now()-idleFrom;
  if(adminOpen()){idleFrom=performance.now();return} // it locks itself
- if(visitorOpen()){if(idle>60000){closeVisitor();attract()}return}
+ if(visitorOpen()){if(idle>60000){closeVisitor();setting('idle')?attract():menu()}return}
  if(state==='DEMO'||state==='PAUSED'||inPlay()||round&&!round.shown)return;
- if(idle>30000)attract()
+ if(setting('idle')&&idle>setting('idle')*1000)attract()
 }
 // controller vibration: [start, length, light motor, heavy motor], times in ms
 const rumbles={

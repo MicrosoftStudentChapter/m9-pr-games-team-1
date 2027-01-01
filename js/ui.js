@@ -39,7 +39,7 @@ function menu(){
  if(round)cut();
  if(state==='DEMO')stopDemo();
  clearVisitor();state='MENU';round=null;level=1;guest={};
- page('<canvas class="mascot" width="300" height="160"></canvas><canvas class="logo" aria-label="Pixel Panic" width="400" height="192"></canvas><div class="edition">&#9670; &nbsp;SPACE RUNNERS&nbsp; &#9670;</div><div class="tag">9 CRYSTALS. 60 SECONDS. ZERO MERCY.</div><div class="big">'+primary('PLAY','play')+'<button class="primary alt" data-do="info">INFO</button></div>'+featureRow(mazeChoice)+'<div class="more">'+link('Features','features')+link('Vibe','vibes')+link('Scores','best')+link('Admin','admin')+'</div>',false,'home');
+ page('<canvas class="mascot" width="300" height="160"></canvas><canvas class="logo" aria-label="Pixel Panic" width="400" height="192"></canvas><div class="edition">&#9670; &nbsp;SPACE RUNNERS&nbsp; &#9670;</div><div class="tag">9 CRYSTALS. 60 SECONDS. ZERO MERCY.</div><div class="big">'+primary('PLAY','play')+'<button class="primary alt" data-do="info">INFO</button></div>'+featureRow(mazeChoice)+'<div class="more">'+link('Features','features')+link('Vibe','vibes')+link('Scores','best')+link('Waiting screen','waiting')+link('Admin','admin')+'</div>',false,'home');
  logo($('.logo'));showFeatures()
 }
 function info(){
@@ -186,7 +186,7 @@ function extras(r){
  $('#beat').style.opacity=state!=='PLAYING'?0:calm.matches?(r.danger||0)*.6:Math.min(1,(r.beat||0)+(r.danger||0)*.3);
  document.body.classList.toggle('replay',inReplay())
 }
-const actions={power:pickPower,next:nextPage,runners:()=>select(),tab:(_,b)=>openTab(b.dataset.tab),arenas:()=>stagePage('arena'),vibes:()=>stagePage('vibe'),shuffle(){shuffleStage();showFeatures();toast(skyNow().name+' · '+arenaNow().name)},admin:()=>openAdmin(),play:()=>askVisitor(select),info,menu,pick,begin,again,skies:()=>stagePage('sky'),skyuse:useSky,skyback:stageBack,drop:(_,b)=>openDrop(b),style:(_,b)=>useChoice(b.dataset.for,b.dataset.i),
+const actions={power:pickPower,next:nextPage,runners:()=>select(),tab:(_,b)=>openTab(b.dataset.tab),arenas:()=>stagePage('arena'),vibes:()=>stagePage('vibe'),shuffle(){shuffleStage();showFeatures();toast(skyNow().name+' · '+arenaNow().name)},admin:()=>openAdmin(),waiting:attract,play:()=>askVisitor(select),info,menu,pick,begin,again,skies:()=>stagePage('sky'),skyuse:useSky,skyback:stageBack,drop:(_,b)=>openDrop(b),style:(_,b)=>useChoice(b.dataset.for,b.dataset.i),
  // a second press lands on APPLY
  sky(_,b){markSky(b);if(!document.body.classList.contains('pointer'))dialog.querySelector('.primary').focus({preventScroll:true})},
  features:()=>features(),help,pause,resume,close:closeBox,sound:audioSettings,best:board,

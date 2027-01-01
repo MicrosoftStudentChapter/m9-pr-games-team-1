@@ -14,6 +14,7 @@ const settingDefaults={
  difficulty:'normal',// 'easy', 'normal', 'hard' or 'insane', see difficulties in js/enemies.js. counts from the next round
  guards:'auto',      // how many guardians: 'auto' (from map size and difficulty, see guardTable in js/enemies.js) or 2 to 20. counts from the next round
  guardMix:true,      // a new random mix of the 20 guardians every try, off = always the first ones
+ idle:30,            // seconds without input until the waiting screen (the game playing itself and the top five) comes, false = never
  vibration:true,     // controller vibration
  aura:true,          // red light around guardians
  fog:true,           // fog thickens with every crystal
