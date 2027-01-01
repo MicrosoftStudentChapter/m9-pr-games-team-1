@@ -226,7 +226,7 @@ function headingsOf(m,d,seconds){
  for(let i=0;i<seconds/STEP;i++){m.go(STEP);if(m.p.d!==last)seen.push(last=m.p.d)}
  return seen
 }
-const cross=p=>p.next!==null&&p.next%2===0&&Math.floor(p.next/25)%2===0;
+const cross=p=>p.next!==null&&p.next%2===0&&Math.floor(p.next/41)%2===0;
 test('a double tap at one opening is one turn, wherever the taps land',()=>{
  for(const motion of motions)for(const d of headings)for(const key of [0,2])for(let early=.95;early>.02;early-=.1)for(const gap of [1,4,9,13,17]){
   const m=maze(grid,[8,8],d,motion);m.press(3);m.go(.1);m.until(p=>cross(p)&&1-p.progress<=early);
@@ -604,11 +604,13 @@ test('six kinds of maps: one piece, no dead ends, never two tiles wide, a new on
  for(const kind of run('Object.keys(maps)')){
   const seen=new Set();
   for(let i=0;i<150;i++){
-   const starts=run(`carve('${kind}')`),paths=run('paths');
-   assert.ok(starts.length>7,kind);assert.ok(run('sound()'),kind);assert.ok(paths.size>=110,kind+paths.size);
+   const size=['normal','big','huge'][i%3],[w,h]=run('mapSizes')[size],W=run('W');
+   const starts=run(`carve('${kind}','${size}')`),paths=run('paths');
+   assert.ok(starts.length>7,kind);assert.ok(run('sound()'),kind);assert.ok(paths.size>=110*w*h/425,kind+size+paths.size);
    for(const n of paths){
-    assert.ok(n%25>0&&n%25<24&&n>24&&n<400,kind);
-    assert.ok(!(paths.has(n+1)&&paths.has(n+25)&&paths.has(n+26)),kind)
+    const x=n%W,y=(n-x)/W;
+    assert.ok(x>0&&x<w-1&&y>0&&y<h-1,kind);
+    assert.ok(!(paths.has(n+1)&&paths.has(n+W)&&paths.has(n+W+1)),kind)
    }
    seen.add([...paths].sort().join())
   }
@@ -617,8 +619,8 @@ test('six kinds of maps: one piece, no dead ends, never two tiles wide, a new on
 });
 test('mirror maps are symmetric, twist maps after half a turn',()=>{
  const {run}=load();
- for(let i=0;i<60;i++)for(const [kind,twin] of [['mirror',n=>n-n%25+24-n%25],['twist',n=>424-n]]){
-  run(`carve('${kind}')`);const paths=run('paths');for(const n of paths)assert.ok(paths.has(twin(n)),kind)
+ for(let i=0;i<60;i++)for(const size of ['normal','big','huge'])for(const [kind,twin] of [['mirror','id(cols-1-n%W,n/W|0)'],['twist','id(cols-1-n%W,rows-1-(n/W|0))']]){
+  run(`carve('${kind}','${size}')`);assert.ok(run(`[...paths].every(n=>paths.has(${twin}))`),kind+size)
  }
 });
 test('kind of map: a mix changes every try, a chosen kind stays',()=>{
@@ -627,4 +629,56 @@ test('kind of map: a mix changes every try, a chosen kind stays',()=>{
  assert.equal(seen.size,6);
  for(const kind of run('Object.keys(maps)')){run(`settings.mapStyle='${kind}'`);for(let i=0;i<3;i++)assert.equal(run('fresh(1).map'),kind)}
  run("settings.mapStyle='nonsense'");assert.ok(run('maps')[run('fresh(1).map')])
+});
+
+// ---- bigger maps and difficulty
+const sized=(size,level,more='',seed=1)=>{
+ const {run}=load({seed});run(`settings.mapSize='${size}';level=${level};${more}`);
+ run(`round=fresh(1);state='PLAYING';for(const e of round.foes){e.x=e.y=-50}advanceEnemy=()=>{}`);return {run,r:run('round')}
+};
+test('the default map has one crystal in every round and no extra fog',()=>{
+ for(const level of [1,4,5,9]){const {run,r}=sized('normal',level);run('launch(round)');assert.equal(r.flights.length,1);assert.equal(r.twin,null);assert.equal(run('moreFog(round)'),0);assert.deepEqual([run('cols'),run('rows')],[25,17])}
+});
+test('bigger maps: two places up to round 4, one crystal and more fog from round 5',()=>{
+ for(const size of ['big','huge'])for(let level=1;level<9;level++){
+  const {run,r}=sized(size,level,'',level);run('launch(round)');
+  assert.equal(r.flights.length,level<5?2:1);assert.equal(run('moreFog(round)'),level<5?0:.2);assert.equal(r.size,size)
+ }
+});
+test('difficulty and the switches change how long there are two crystals',()=>{
+ const count=(level,more)=>{const {run,r}=sized('big',level,more);run('launch(round)');return r.flights.length};
+ for(const [hard,last] of [['easy',6],['normal',4],['hard',2],['insane',0]]){
+  if(last)assert.equal(count(last,`settings.difficulty='${hard}'`),2);assert.equal(count(last+1,`settings.difficulty='${hard}'`),1)
+ }
+ assert.equal(count(1,'settings.twins=false'),1);
+ const {run}=sized('big',6,'settings.laterFog=false');assert.equal(run('moreFog(round)'),0)
+});
+test('taking either place takes both, counts once and launches the next pair',()=>{
+ for(const which of [0,1])for(let seed=1;seed<=30;seed++){
+  const {run,r}=sized('big',1,'',seed);run('launch(round)');ticks(run,.8);
+  for(let k=1;k<=9;k++){
+   const both=[...r.gems];assert.equal(both.length,2);assert.notEqual(both[0],both[1]);assert.ok(!both.includes(r.shield));
+   assert.equal(run('kindOf')(r,both[0]),k-1);assert.equal(run('kindOf')(r,both[1]),k-1);
+   const [x,y]=run('point')(both[which]);Object.assign(r.p,{x,y,n:both[which],next:null,progress:0,moving:false});
+   ticks(run,STEP);assert.equal(r.taken,k);assert.equal(r.gems.size,0);assert.deepEqual([...r.twinAt].slice(0,2),[...run('point')(both[1-which])]);
+   if(k<9){assert.equal(r.flights.length,2);ticks(run,.8)}
+  }
+  assert.equal(run('state'),'WON')
+ }
+});
+test('the two places are well apart and can be reached',()=>{
+ let close=0,all=0;
+ for(let seed=1;seed<=60;seed++){const {run,r}=sized('huge',1,'',seed);for(let k=0;k<9;k++){r.flights=[];run('launch(round)');const [a,b]=r.flights;assert.ok(run('paths').has(b.n));all++;if(run('field')(a.n)[b.n]<10)close++}}
+ assert.ok(close/all<.02,close+' of '+all)
+});
+test('guardians get faster with the difficulty but never as fast as the slowest runner',()=>{
+ const {run}=load(),slow=Math.min(...run('abilities').map(i=>run('powers')[i][2]));let last=0;
+ for(const hard of ['easy','normal','hard','insane']){run(`settings.difficulty='${hard}';round=fresh(1)`);const v=run('difficulty(60,8).speed');assert.ok(v>last&&v<slow-.3);last=v}
+ run(`settings.difficulty='nonsense';settings.mapSize='nonsense';round=fresh(1)`);assert.equal(run('round.hard+round.size'),'normalnormal')
+});
+test('the demo of the stall screen always plays on the default map',()=>{
+ const {run}=load();run(`settings.mapSize='huge';settings.difficulty='insane';startDemo()`);assert.equal(run('round.size+round.hard+cols'),'normalnormal25')
+});
+test('a bot can play bigger maps to the end',()=>{
+ for(const mapSize of ['big','huge']){const g=game(undefined,{mapSize});for(let i=0;i<8;i++){const out=play(g,1+i%3,1+i%6,i);assert.ok(out.taken<=9&&out.time<=60);assert.equal(out.win,out.taken===9)}}
 });

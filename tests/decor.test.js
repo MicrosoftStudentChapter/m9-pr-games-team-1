@@ -8,7 +8,7 @@ const W=25,H=17;
 const area={pillar:[-.35,.35,-.35,.35],rock:[-.45,.45,-.45,.45],lantern:[-.2,.2,-.2,.55],banner:[-.3,.3,0,.07],crystal:[-.3,.3,-.3,.3],plant:[-.5,.5,-.45,.08],depth:[-.5,.5,0,.08]};
 const mazes=(f,num=220,kind='')=>{
  const {run}=load({seed:5});
- for(let i=0;i<num;i++){run(`carve(${kind})`);f(new Set(run('[...paths]')),i)}
+ for(let i=0;i<num;i++){run(`carve(${kind})`);f(new Set(run('[...paths].map(n=>{const [x,y]=point(n);return y*cols+x})')),i)}
 };
 // how far the element reaches into any path tile
 function reach(p,paths){
