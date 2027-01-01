@@ -18,17 +18,17 @@ test('the maze is always one connected piece with no dead ends',()=>{
   for(const n in graph)assert.ok(graph[n].filter(v=>v!=null).length>=2)
  }
 });
-test('2 to 5 guardians start far from the runner and from each other',()=>{
- const {run}=load();assert.equal(run('fresh(1).foes.length'),4);
- for(let i=0;i<200;i++){
-  const n=2+i%4;run('settings.guards='+n);
+test('2 to 10 guardians start far from the runner and from each other',()=>{
+ const {run}=load();assert.equal(run('fresh(1).foes.length'),3);
+ for(let i=0;i<270;i++){
+  const n=2+i%9;run(`settings.mapSize='${['normal','big','huge'][i/9%3|0]}'`);run('settings.guards='+n);
   const r=run('fresh(1)'),far=run('field')(r.p.n);
   assert.equal(r.foes.length,n);assert.equal(new Set(r.foes.map(e=>e.n)).size,n);
   for(const e of r.foes)assert.ok(far[e.n]>=13)
  }
 });
 test('a wrong number of guardians in the browser storage does no harm',()=>{
- const {run}=load();for(const [v,n] of [['99',5],['0',4],['"x"',4],['null',4],['1',2]]){run('settings.guards='+v);assert.equal(run('fresh(1).foes.length'),n,v)}
+ const {run}=load();for(const [v,n] of [['99',10],['0',3],['"x"',3],['null',3],['1',2]]){run('settings.guards='+v);assert.equal(run('fresh(1).foes.length'),n,v)}
 });
 test('crystals land away from the runner, the guardians, the shield and earlier crystals',()=>{
  const {run}=load(),distance=run('distance'),actor=run('actor');
@@ -464,9 +464,9 @@ test('the fourth guards the crystal, the fifth backs off when it is close, excep
  const gem=[...run('paths')].find(n=>n!==at);r.gems.clear();r.gems.add(gem);
  const e=(type,far)=>({type,mode:'chase',x:p.x+far,y:p.y});
  assert.equal(target(e(7,8),r),gem);assert.equal(target(e(7,3),r),at);r.gems.clear();assert.equal(target(e(7,8),r),at);
- r.time=5;assert.equal(target(e(8,8),r),at);assert.equal(target(e(8,3),r),run('homeOf(8)'));
+ r.time=5;assert.equal(target(e(8,8),r),at);assert.equal(target(e(8,3),r),run('homeOf(4)'));
  r.time=59;assert.equal(target(e(8,3),r),at);
- for(let i=0;i<50;i++){run('carve()');for(let t=4;t<9;t++)assert.ok(run('paths').has(run('homeOf('+t+')')))}
+ for(let i=0;i<50;i++){run('carve()');for(let t=0;t<10;t++)assert.ok(run('paths').has(run('homeOf('+t+')')))}
 });
 test('a runner who waits is safe for the first moments',()=>{
  for(let seed=1;seed<=100;seed++){const {run}=load({seed});run(`level=8;round=fresh(1);state='PLAYING'`);ticks(run,2.2);assert.equal(run('state'),'PLAYING')}
@@ -673,7 +673,7 @@ test('the two places are well apart and can be reached',()=>{
 });
 test('guardians get faster with the difficulty but never as fast as the slowest runner',()=>{
  const {run}=load(),slow=Math.min(...run('abilities').map(i=>run('powers')[i][2]));let last=0;
- for(const hard of ['easy','normal','hard','insane']){run(`settings.difficulty='${hard}';round=fresh(1)`);const v=run('difficulty(60,8).speed');assert.ok(v>last&&v<slow-.3);last=v}
+ for(const hard of ['easy','normal','hard','insane']){run(`settings.mapSize='huge';settings.difficulty='${hard}';round=fresh(1)`);const v=run('difficulty(60,8).speed');assert.ok(v>last&&v<=slow-.2+1e-9);last=v}
  run(`settings.difficulty='nonsense';settings.mapSize='nonsense';round=fresh(1)`);assert.equal(run('round.hard+round.size'),'normalnormal')
 });
 test('the demo of the stall screen always plays on the default map',()=>{
@@ -681,4 +681,22 @@ test('the demo of the stall screen always plays on the default map',()=>{
 });
 test('a bot can play bigger maps to the end',()=>{
  for(const mapSize of ['big','huge']){const g=game(undefined,{mapSize});for(let i=0;i<8;i++){const out=play(g,1+i%3,1+i%6,i);assert.ok(out.taken<=9&&out.time<=60);assert.equal(out.win,out.taken===9)}}
+});
+
+test('more guardians on bigger maps and higher difficulties: 2 to 5 on the default map, 7 to 10 on the biggest',()=>{
+ const {run}=load(),count=(size,hard)=>run(`settings.mapSize='${size}';settings.difficulty='${hard}';fresh(1).foes.length`),hards=['easy','normal','hard','insane'];
+ const table=['normal','big','huge'].map(size=>hards.map(hard=>count(size,hard)));
+ assert.deepEqual(table,[[2,3,4,5],[5,6,7,8],[7,8,9,10]])
+});
+test('twenty looks: no two alike in a round, a new mix every try, the switch keeps the first ones',()=>{
+ const {run}=load();run("settings.mapSize='huge';settings.difficulty='insane'");
+ assert.equal(run('guardianLooks.length'),20);assert.equal(new Set(run('guardianLooks.map(l=>l[1])')).size,20);
+ const seen=new Set(),mixes=new Set();
+ for(let i=0;i<60;i++){const looks=[...run('fresh(1).foes.map(e=>e.look)')];assert.equal(new Set(looks).size,10);for(const l of looks){assert.ok(l>=0&&l<20);seen.add(l)}mixes.add(looks.join())}
+ assert.equal(seen.size,20);assert.ok(mixes.size>58);
+ run('settings.guardMix=false');assert.deepEqual([...run('fresh(1).foes.map(e=>e.look)')],[0,1,2,3,4,5,6,7,8,9])
+});
+test('the mix does not change the map of the day',()=>{
+ const look=mix=>{const {run}=load({seed:mix?3:9});run(`settings.maze='daily';settings.guardMix=${mix};round=fresh(1,new Date(2027,0,30));launch(round)`);return run('JSON.stringify([[...paths],round.p.n,round.foes.map(e=>e.n),[...round.used],round.shield])')};
+ assert.equal(look(true),look(false))
 });

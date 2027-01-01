@@ -12,7 +12,7 @@ function game(tag,settings={}){
 }
 function play(g,type,level,seed,{slip=SLIP,lag=LAG,watch}={}){
  g.reseed(seed);const chance=random(seed^0x5bd1e995),r=g.begin(type,level,new Date(2027,0,1+seed)),seen=[];
- let wait=0,blind=0,guess=[1,1,1,1,1],regard=0;
+ let wait=0,blind=0,guess=Array(10).fill(1),regard=0;
  while(true){
   const state=g.state;
   if(state==='WON'||state==='LOST')return {win:state==='WON',taken:r.taken,time:r.time,caught:state==='LOST'&&r.time<60};
